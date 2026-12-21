@@ -1,33 +1,56 @@
 "use client";
 
-import React, { createContext, useContext, useState, useRef, ReactNode, MutableRefObject } from 'react';
+import React, { createContext, useContext, useState, useRef, useCallback, useEffect, ReactNode, RefObject } from 'react';
+import type { NavMenuItem } from '@/types/portfolio';
 
 interface AppContextType {
-    // Global dark/light mode toggle state
     isDarkMode: boolean;
     setIsDarkMode: (value: boolean) => void;
-    
-    // Tracks the currently viewed section on the Home page (e.g., 'home', 'experience')
     activeSection: string;
     setActiveSection: (value: string) => void;
-    
-    // A lock used to prevent IntersectionObservers from updating the activeSection 
-    // while the user is actively clicking a navigation link to scroll.
-    isManualScrolling: MutableRefObject<boolean>;
+    isManualScrollingRef: RefObject<boolean>;
+    startManualScroll: (durationMs?: number) => void;
+    isRecruiterModalOpen: boolean;
+    setIsRecruiterModalOpen: (value: boolean) => void;
+    navMenus: NavMenuItem[];
+    setNavMenus: (menus: NavMenuItem[]) => void;
+    brandName: string;
+    setBrandName: (name: string) => void;
+    brandTag: string;
+    setBrandTag: (tag: string) => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 /**
  * AppProvider wraps the entire application, providing global UI state
- * like theme, navigation position, and scrolling locks.
+ * like theme, navigation position, dynamic menus, brand metadata, modal triggers, and scrolling locks.
  */
 export function AppProvider({ children }: { children: ReactNode }) {
     const [isDarkMode, setIsDarkMode] = useState(false);
     const [activeSection, setActiveSection] = useState("home");
-    
-    // Use a ref instead of state so we can mutate it instantly without causing re-renders
-    const isManualScrolling = useRef(false);
+    const [isRecruiterModalOpen, setIsRecruiterModalOpen] = useState(false);
+    const [navMenus, setNavMenus] = useState<NavMenuItem[]>([]);
+    const [brandName, setBrandName] = useState("");
+    const [brandTag, setBrandTag] = useState("");
+
+    const isManualScrollingRef = useRef(false);
+    const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        document.documentElement.classList.toggle('dark', isDarkMode);
+    }, [isDarkMode]);
+
+    const startManualScroll = useCallback((durationMs = 2000) => {
+        isManualScrollingRef.current = true;
+        if (scrollTimeoutRef.current) {
+            clearTimeout(scrollTimeoutRef.current);
+        }
+        scrollTimeoutRef.current = setTimeout(() => {
+            isManualScrollingRef.current = false;
+            scrollTimeoutRef.current = null;
+        }, durationMs);
+    }, []);
 
     return (
         <AppContext.Provider value={{
@@ -35,7 +58,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
             setIsDarkMode,
             activeSection,
             setActiveSection,
-            isManualScrolling
+            isManualScrollingRef,
+            startManualScroll,
+            isRecruiterModalOpen,
+            setIsRecruiterModalOpen,
+            navMenus,
+            setNavMenus,
+            brandName,
+            setBrandName,
+            brandTag,
+            setBrandTag
         }}>
             {children}
         </AppContext.Provider>

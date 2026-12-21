@@ -1,27 +1,47 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { createClient } from '@/utils/supabase/client';
 import { fetchAndProcessPortfolioData } from '@/utils/portfolio';
 import { useAppContext } from '@/providers/AppProvider';
 import Hero from '@/components/sections/Hero';
+import BackendProofBar from '@/components/sections/BackendProofBar';
 import Experience from '@/components/sections/Experience';
 import Projects from '@/components/sections/Projects';
 import Skills from '@/components/sections/Skills';
 import Profile from '@/components/sections/Profile';
+import Contact from '@/components/sections/Contact';
 import ProjectDetailModal from '@/components/ProjectDetailModal';
 import RecruiterQuickViewModal from '@/components/RecruiterQuickViewModal';
 import { ChevronUp } from 'lucide-react';
 import { motion } from 'framer-motion';
 import ProjectLibraryModal from '@/components/ProjectLibraryModal';
-import { navigationLinks } from '@/components/Navbar';
+import { extractProfileLinks, resolveCandidateNames } from '@/utils/text';
+import type {
+    CertificationItem,
+    EducationItem,
+    EngineeringPrincipleItem,
+    ExperienceItem,
+    NavMenuItem,
+    ProfileData,
+    ProjectItem,
+    SiteSettingItem,
+    SkillItem,
+} from '@/types/portfolio';
 
 interface PortfolioLandingProps {
-    initialProfile: Record<string, any> | null;
-    initialExperiences: any[];
-    initialEducations: any[];
-    initialProjectLibrary: any[];
-    initialSkills: any[];
+    initialProfile: ProfileData | null;
+    initialExperiences: ExperienceItem[];
+    initialEducations: EducationItem[];
+    initialProjectLibrary: ProjectItem[];
+    initialSkills: SkillItem[];
+    initialCertifications?: CertificationItem[];
+    initialSiteSettings?: Record<string, SiteSettingItem>;
+    initialNavMenus?: NavMenuItem[];
+    initialEngineeringPrinciples?: EngineeringPrincipleItem[];
+    initialSkillProjectCounts?: Record<string, number>;
+    initialTotalExperienceLabel?: string;
 }
 
 export default function PortfolioLanding({
@@ -29,26 +49,71 @@ export default function PortfolioLanding({
     initialExperiences,
     initialEducations,
     initialProjectLibrary,
-    initialSkills
+    initialSkills,
+    initialCertifications = [],
+    initialSiteSettings = {},
+    initialNavMenus = [],
+    initialEngineeringPrinciples = [],
+    initialSkillProjectCounts = {},
+    initialTotalExperienceLabel = 'Backend Engineer'
 }: PortfolioLandingProps) {
-    const [myProfile, setMyProfile] = useState<Record<string, any> | null>(initialProfile);
-    const [experiences, setExperiences] = useState<any[]>(initialExperiences);
-    const [educations, setEducations] = useState<any[]>(initialEducations);
-    const [projectLibrary, setProjectLibrary] = useState<any[]>(initialProjectLibrary);
-    const [skills, setSkills] = useState<any[]>(initialSkills);
+    const [myProfile, setMyProfile] = useState<ProfileData | null>(initialProfile);
+    const [experiences, setExperiences] = useState<ExperienceItem[]>(initialExperiences);
+    const [educations, setEducations] = useState<EducationItem[]>(initialEducations);
+    const [projectLibrary, setProjectLibrary] = useState<ProjectItem[]>(initialProjectLibrary);
+    const [skills, setSkills] = useState<SkillItem[]>(initialSkills);
+    const [certifications, setCertifications] = useState<CertificationItem[]>(initialCertifications);
+    const [siteSettings, setSiteSettings] = useState<Record<string, SiteSettingItem>>(initialSiteSettings);
+    const [engineeringPrinciples, setEngineeringPrinciples] = useState<EngineeringPrincipleItem[]>(initialEngineeringPrinciples);
+    const [skillProjectCounts, setSkillProjectCounts] = useState<Record<string, number>>(initialSkillProjectCounts);
+    const [totalExperienceLabel, setTotalExperienceLabel] = useState<string>(initialTotalExperienceLabel);
 
     const [isLoading, setIsLoading] = useState(!initialProfile);
     const [isDatabaseOnline, setIsDatabaseOnline] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
-    const [selectedProject, setSelectedProject] = useState<any | null>(null);
+    const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
     const [isLibraryOpen, setIsLibraryOpen] = useState(false);
-    const [isRecruiterModalOpen, setIsRecruiterModalOpen] = useState(false);
     const [debugError, setDebugError] = useState<string | null>(null);
-    const { activeSection, setActiveSection, isManualScrolling, isDarkMode } = useAppContext();
+    const {
+        activeSection,
+        setActiveSection,
+        isManualScrollingRef,
+        startManualScroll,
+        isDarkMode,
+        isRecruiterModalOpen,
+        setIsRecruiterModalOpen,
+        navMenus,
+        setNavMenus,
+        setBrandName,
+        setBrandTag
+    } = useAppContext();
+
+    useEffect(() => {
+        if (initialNavMenus.length > 0) {
+            setNavMenus(initialNavMenus);
+        }
+    }, [initialNavMenus, setNavMenus]);
+
+    useEffect(() => {
+        const { shortName } = resolveCandidateNames(myProfile, '');
+        if (shortName) setBrandName(shortName);
+        const tag = siteSettings.hero?.meta?.brand_tag || '';
+        setBrandTag(tag);
+    }, [myProfile, siteSettings, setBrandName, setBrandTag]);
+
+    // Centralized body scroll lock prevents race conditions when switching between modals
+    const isAnyModalOpen = isLibraryOpen || Boolean(selectedProject) || isRecruiterModalOpen;
+    useEffect(() => {
+        document.body.style.overflow = isAnyModalOpen ? 'hidden' : '';
+        return () => {
+            document.body.style.overflow = '';
+        };
+    }, [isAnyModalOpen]);
 
     useEffect(() => {
         const supabase = createClient();
         async function initializeAndFetch() {
+            let timeoutId: ReturnType<typeof setTimeout> | undefined;
             try {
                 const targetUuid = process.env.NEXT_PUBLIC_USER_UUID;
                 if (!targetUuid) {
@@ -57,24 +122,32 @@ export default function PortfolioLanding({
                 }
 
                 const fetchPromise = fetchAndProcessPortfolioData(supabase, targetUuid);
-                const timeoutPromise = new Promise((_, reject) =>
-                    setTimeout(() => reject(new Error("Client database connection timeout")), 4000)
-                );
+                const timeoutPromise = new Promise<never>((_, reject) => {
+                    timeoutId = setTimeout(() => reject(new Error("Client database connection timeout")), 8000);
+                });
 
-                const processed: any = await Promise.race([fetchPromise, timeoutPromise]);
+                const processed = await Promise.race([fetchPromise, timeoutPromise]);
 
                 setMyProfile(processed.myProfile);
                 setExperiences(processed.experiences);
                 setEducations(processed.educations);
                 setProjectLibrary(processed.projectLibrary);
                 setSkills(processed.skills);
+                setCertifications(processed.certifications || []);
+                if (processed.siteSettings) setSiteSettings(processed.siteSettings);
+                if (processed.navMenus && processed.navMenus.length > 0) setNavMenus(processed.navMenus);
+                if (processed.engineeringPrinciples) setEngineeringPrinciples(processed.engineeringPrinciples);
+                setSkillProjectCounts(processed.skillProjectCounts || {});
+                setTotalExperienceLabel(processed.totalExperienceLabel || 'Backend Engineer');
                 setIsDatabaseOnline(true);
+                setDebugError(null);
 
-            } catch (err: any) {
-                console.error("System Relational Assembly Fault:", err);
-                setDebugError(err.message || String(err));
+            } catch (err: unknown) {
+                console.warn("System Relational Assembly Fallback:", err instanceof Error ? err.message : String(err));
+                setDebugError(err instanceof Error ? err.message : String(err));
                 setIsDatabaseOnline(false);
             } finally {
+                if (timeoutId) clearTimeout(timeoutId);
                 setIsLoading(false);
             }
         }
@@ -82,7 +155,7 @@ export default function PortfolioLanding({
 
         // Debounce incoming database updates to prevent refetch floods
         let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-        const relevantTables = ['profiles', 'experiences', 'educations', 'projects', 'skills', 'project_skills'];
+        const relevantTables = ['profiles', 'experiences', 'educations', 'projects', 'skills', 'project_skills', 'site_settings', 'nav_menus', 'engineering_principles'];
 
         let channel = supabase.channel('schema-db-changes');
         relevantTables.forEach((table) => {
@@ -107,7 +180,7 @@ export default function PortfolioLanding({
             if (debounceTimer) clearTimeout(debounceTimer);
             supabase.removeChannel(channel);
         };
-    }, []);
+    }, [setNavMenus]);
 
     const filteredProjects = projectLibrary.filter(p =>
         p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -131,13 +204,11 @@ export default function PortfolioLanding({
         setSelectedProject(null);
         setIsLibraryOpen(false);
         setIsRecruiterModalOpen(false);
-        document.body.style.overflow = 'unset';
-        isManualScrolling.current = true;
+        startManualScroll(2000);
         setActiveSection(targetId);
         window.history.replaceState(null, "", `#${targetId}`);
         requestAnimationFrame(() => {
             document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            setTimeout(() => { isManualScrolling.current = false; }, 2000);
         });
     };
 
@@ -146,7 +217,7 @@ export default function PortfolioLanding({
         const sections = document.querySelectorAll("section[id]");
 
         const observer = new IntersectionObserver((entries) => {
-            if (isManualScrolling.current) return;
+            if (isManualScrollingRef.current) return;
             const visible = entries.find(e => e.isIntersecting);
             if (visible) {
                 setActiveSection(visible.target.id);
@@ -155,19 +226,19 @@ export default function PortfolioLanding({
 
         sections.forEach(s => observer.observe(s));
         return () => sections.forEach(s => observer.unobserve(s));
-    }, [isLoading, setActiveSection]);
+    }, [isLoading, setActiveSection, isManualScrollingRef]);
 
     // Keep the browser tab title in sync with the section currently in view
     useEffect(() => {
-        const label = navigationLinks.find(l => l.id === activeSection)?.label ?? 'Home';
-        document.title = `Arly | ${label}`;
-    }, [activeSection]);
+        const { shortName } = resolveCandidateNames(myProfile, 'Portfolio');
+        const label = navMenus.find(l => l.target_id === activeSection)?.label;
+        document.title = label ? `${shortName} | ${label}` : shortName;
+    }, [activeSection, navMenus, myProfile]);
 
     const scrollToTop = () => {
-        isManualScrolling.current = true;
+        startManualScroll(2000);
         setActiveSection('home');
         document.getElementById('home')?.scrollIntoView({ behavior: 'smooth' });
-        setTimeout(() => { isManualScrolling.current = false; }, 2000);
     };
 
     if (isLoading) {
@@ -178,6 +249,9 @@ export default function PortfolioLanding({
         );
     }
 
+    const footerLinks = extractProfileLinks(myProfile);
+    const { fullName } = resolveCandidateNames(myProfile, 'Arly');
+
     return (
         <>
             {debugError && (
@@ -187,74 +261,124 @@ export default function PortfolioLanding({
             )}
 
             <main>
-            {/* ═══════════════════════ 1. HOME HERO ═══════════════════════ */}
-            <Hero
-                isDarkMode={isDarkMode}
-                isDatabaseOnline={isDatabaseOnline}
-                myProfile={myProfile}
-                onOpenRecruiterModal={() => setIsRecruiterModalOpen(true)}
-            />
+                {/* ═══════════════════════ 1. HOME HERO ═══════════════════════ */}
+                <Hero
+                    isDarkMode={isDarkMode}
+                    isDatabaseOnline={isDatabaseOnline}
+                    myProfile={myProfile}
+                    skills={skills}
+                    totalExperienceLabel={totalExperienceLabel}
+                    heroSetting={siteSettings.hero}
+                    onOpenRecruiterModal={() => setIsRecruiterModalOpen(true)}
+                    onSkillClick={handleSkillClick}
+                />
 
-            <div className={`w-full h-px bg-linear-to-r ${isDarkMode ? 'from-transparent via-zinc-800 to-transparent' : 'from-transparent via-zinc-300 to-transparent'}`} />
+                {/* ═══════════════════════ 1.5 BACKEND PROOF BAR ═══════════════════════ */}
+                <BackendProofBar
+                    isDarkMode={isDarkMode}
+                    isDatabaseOnline={isDatabaseOnline}
+                    totalExperienceLabel={totalExperienceLabel}
+                    projectCount={projectLibrary.length}
+                    rolesCount={experiences.length}
+                    proofBarSetting={siteSettings.proof_bar}
+                />
 
-            {/* ═══════════════════════ 2. EXPERIENCE ═══════════════════════ */}
-            <Experience
-                isDarkMode={isDarkMode}
-                experiences={experiences}
-                projectLibrary={projectLibrary}
-                handleProjectClick={handleProjectClick}
-            />
+                <div className={`w-full h-px bg-linear-to-r ${isDarkMode ? 'from-transparent via-zinc-800 to-transparent' : 'from-transparent via-zinc-300 to-transparent'}`} />
 
-            <div className={`w-full h-px bg-linear-to-r ${isDarkMode ? 'from-transparent via-zinc-800 to-transparent' : 'from-transparent via-zinc-300 to-transparent'}`} />
+                {/* ═══════════════════════ 2. EXPERIENCE ═══════════════════════ */}
+                <Experience
+                    isDarkMode={isDarkMode}
+                    experiences={experiences}
+                    projectLibrary={projectLibrary}
+                    totalExperienceLabel={totalExperienceLabel}
+                    sectionSetting={siteSettings.experience}
+                    handleProjectClick={handleProjectClick}
+                />
 
-            {/* ═══════════════════════ 3. PROJECT LIBRARY ═══════════════════════ */}
-            <Projects
-                isDarkMode={isDarkMode}
-                projects={projectLibrary}
-                onProjectClick={handleProjectClick}
-                onExploreClick={() => setIsLibraryOpen(true)}
-            />
+                <div className={`w-full h-px bg-linear-to-r ${isDarkMode ? 'from-transparent via-zinc-800 to-transparent' : 'from-transparent via-zinc-300 to-transparent'}`} />
 
-            <div className={`w-full h-px bg-linear-to-r ${isDarkMode ? 'from-transparent via-zinc-800 to-transparent' : 'from-transparent via-zinc-300 to-transparent'}`} />
+                {/* ═══════════════════════ 3. PROJECT LIBRARY ═══════════════════════ */}
+                <Projects
+                    isDarkMode={isDarkMode}
+                    projects={projectLibrary}
+                    sectionSetting={siteSettings.projects}
+                    onProjectClick={handleProjectClick}
+                    onExploreClick={() => setIsLibraryOpen(true)}
+                />
 
-            {/* ═══════════════════════ 3.5 SKILLS ═══════════════════════ */}
-            <Skills
-                isDarkMode={isDarkMode}
-                skills={skills}
-                handleSkillClick={handleSkillClick}
-            />
+                <div className={`w-full h-px bg-linear-to-r ${isDarkMode ? 'from-transparent via-zinc-800 to-transparent' : 'from-transparent via-zinc-300 to-transparent'}`} />
 
-            <div className={`w-full h-px bg-linear-to-r ${isDarkMode ? 'from-transparent via-zinc-800 to-transparent' : 'from-transparent via-zinc-300 to-transparent'}`} />
+                {/* ═══════════════════════ 3.5 SKILLS ═══════════════════════ */}
+                <Skills
+                    isDarkMode={isDarkMode}
+                    skills={skills}
+                    skillProjectCounts={skillProjectCounts}
+                    sectionSetting={siteSettings.skills}
+                    handleSkillClick={handleSkillClick}
+                />
 
-            {/* ═══════════════════════ 4. PROFILE ═══════════════════════ */}
-            <Profile
-                isDarkMode={isDarkMode}
-                myProfile={myProfile}
-                educations={educations}
-                projectLibrary={projectLibrary}
-                handleProjectClick={handleProjectClick}
-                scrollToTop={scrollToTop}
-            />
+                <div className={`w-full h-px bg-linear-to-r ${isDarkMode ? 'from-transparent via-zinc-800 to-transparent' : 'from-transparent via-zinc-300 to-transparent'}`} />
 
-            <div className={`w-full h-px bg-linear-to-r ${isDarkMode ? 'from-transparent via-zinc-800 to-transparent' : 'from-transparent via-zinc-300 to-transparent'}`} />
+                {/* ═══════════════════════ 4. PROFILE ═══════════════════════ */}
+                <Profile
+                    isDarkMode={isDarkMode}
+                    myProfile={myProfile}
+                    educations={educations}
+                    certifications={certifications}
+                    engineeringPrinciples={engineeringPrinciples}
+                    sectionSetting={siteSettings.profile}
+                    projectLibrary={projectLibrary}
+                    handleProjectClick={handleProjectClick}
+                    scrollToTop={scrollToTop}
+                />
 
-            {/* ═══════════════════════ FOOTER ═══════════════════════ */}
-            <footer className={`w-full py-8 sm:py-12 px-4 border-t ${isDarkMode ? 'border-zinc-900/50' : 'border-zinc-200/60'} mt-8 sm:mt-16 relative z-10`}>
-                <div className="max-w-6xl mx-auto flex flex-col items-center gap-6">
-                    <motion.button
-                        whileHover={{ y: -5, scale: 1.1 }}
-                        whileTap={{ scale: 0.9 }}
-                        onClick={scrollToTop}
-                        className={`p-4 rounded-2xl border shadow-md transition-colors ${isDarkMode ? 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800' : 'bg-white border-zinc-200 text-zinc-600 hover:text-zinc-800 hover:border-zinc-300 hover:bg-zinc-50'}`}
-                        aria-label="Scroll to top"
-                    >
-                        <ChevronUp size={20} />
-                    </motion.button>
-                    <div className={`flex flex-col items-center gap-2 text-xs font-bold tracking-widest ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                        <span>© {new Date().getFullYear()} — All Rights Reserved</span>
+                <div className={`w-full h-px bg-linear-to-r ${isDarkMode ? 'from-transparent via-zinc-800 to-transparent' : 'from-transparent via-zinc-300 to-transparent'}`} />
+
+                {/* ═══════════════════════ 5. CONTACT / HIRE ME ═══════════════════════ */}
+                <Contact
+                    isDarkMode={isDarkMode}
+                    myProfile={myProfile}
+                    contactSetting={siteSettings.contact}
+                />
+
+                {/* ═══════════════════════ FOOTER ═══════════════════════ */}
+                <footer className={`w-full py-8 sm:py-12 px-4 border-t ${isDarkMode ? 'border-zinc-900/50' : 'border-zinc-200/60'} mt-4 sm:mt-8 relative z-10`}>
+                    <div className="max-w-6xl mx-auto flex flex-col items-center gap-5">
+                        <motion.button
+                            type="button"
+                            whileHover={{ y: -5, scale: 1.1 }}
+                            whileTap={{ scale: 0.9 }}
+                            onClick={scrollToTop}
+                            className={`p-4 rounded-2xl border shadow-md transition-colors cursor-pointer ${isDarkMode ? 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800' : 'bg-white border-zinc-200 text-zinc-600 hover:text-zinc-800 hover:border-zinc-300 hover:bg-zinc-50'}`}
+                            aria-label="Scroll to top"
+                        >
+                            <ChevronUp size={20} />
+                        </motion.button>
+
+                        <div className={`flex flex-wrap items-center justify-center gap-4 text-xs font-semibold ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
+                            <a href="/resume" target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
+                                Resume (PDF)
+                            </a>
+                            <Link href="/commission" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
+                                Commissions
+                            </Link>
+                            {footerLinks.github && (
+                                <a href={footerLinks.github} target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
+                                    GitHub
+                                </a>
+                            )}
+                            {footerLinks.linkedin && (
+                                <a href={footerLinks.linkedin} target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
+                                    LinkedIn
+                                </a>
+                            )}
+                        </div>
+
+                        <div className={`flex flex-col items-center gap-2 text-xs font-bold tracking-widest ${isDarkMode ? 'text-zinc-500' : 'text-zinc-500'}`}>
+                            <span>© {new Date().getFullYear()} {fullName} — All Rights Reserved</span>
+                        </div>
                     </div>
-                </div>
-            </footer>
+                </footer>
             </main>
 
             <ProjectLibraryModal
@@ -281,8 +405,10 @@ export default function PortfolioLanding({
                 isDarkMode={isDarkMode}
                 myProfile={myProfile}
                 skills={skills}
+                experiences={experiences}
                 projectLibrary={projectLibrary}
                 educations={educations}
+                totalExperienceLabel={totalExperienceLabel}
                 onProjectClick={handleProjectClick}
             />
         </>

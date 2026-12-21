@@ -1,11 +1,27 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Calendar, Building2, GraduationCap, Briefcase, ExternalLink, ArrowUpRight, BarChart3, Code2 } from 'lucide-react';
+import {
+    X,
+    Calendar,
+    Building2,
+    GraduationCap,
+    Briefcase,
+    ExternalLink,
+    ArrowUpRight,
+    BarChart3,
+    Code2,
+    Layers,
+    BookOpen,
+    Lock,
+    ZoomIn
+} from 'lucide-react';
 import { sanitizeHttpUrl } from '@/utils/url';
+import { parseDescriptionLines } from '@/utils/text';
+import type { ProjectItem } from '@/types/portfolio';
 
 interface ProjectDetailModalProps {
     isOpen: boolean;
-    project: any | null;
+    project: ProjectItem | null;
     onClose: () => void;
     onNavigateSection?: (sectionId: string) => void;
     isDarkMode: boolean;
@@ -18,26 +34,23 @@ export default function ProjectDetailModal({
     onNavigateSection,
     isDarkMode
 }: ProjectDetailModalProps) {
-    // Disable body scroll when modal is open
-    useEffect(() => {
-        if (isOpen) {
-            document.body.style.overflow = 'hidden';
-        } else {
-            document.body.style.overflow = 'unset';
-        }
-        return () => {
-            document.body.style.overflow = 'unset';
-        };
-    }, [isOpen]);
+    const [isDiagramZoomed, setIsDiagramZoomed] = useState(false);
 
-    // Handle escape key to close
+    // Handle escape key only while open
     useEffect(() => {
+        if (!isOpen) return;
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
+            if (e.key === 'Escape') {
+                if (isDiagramZoomed) {
+                    setIsDiagramZoomed(false);
+                } else {
+                    onClose();
+                }
+            }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [onClose]);
+    }, [isOpen, onClose, isDiagramZoomed]);
 
     if (!project) return null;
 
@@ -46,9 +59,18 @@ export default function ProjectDetailModal({
     };
 
     const textMuted = isDarkMode ? 'text-zinc-400' : 'text-zinc-600';
-    const cardBg = isDarkMode 
-        ? 'bg-zinc-900/90 border-zinc-800/80 hover:border-purple-500/20' 
-        : 'bg-white/95 border-zinc-200 shadow-xl';
+    const cardBg = isDarkMode
+        ? 'bg-zinc-900/95 border-zinc-800 text-zinc-100'
+        : 'bg-white/95 border-zinc-200 text-zinc-900 shadow-2xl';
+
+    const safeRepoUrl = sanitizeHttpUrl(project.repo_url);
+    const safeDemoUrl = sanitizeHttpUrl(project.demo_url);
+    const safeApiDocsUrl = sanitizeHttpUrl(project.api_docs_url);
+    const safeArchImgUrl = sanitizeHttpUrl(project.architecture_img_url);
+    const showNdaNotice = !safeRepoUrl && (project.is_private_repo || Boolean(project.experience_id));
+
+    const parsedDetails = parseDescriptionLines(project.details);
+    const parsedArchitecture = parseDescriptionLines(project.architecture);
 
     return (
         <AnimatePresence>
@@ -61,140 +83,250 @@ export default function ProjectDetailModal({
                     className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 backdrop-blur-md bg-black/60 cursor-pointer overflow-y-auto"
                 >
                     <motion.div
-                        initial={{ scale: 0.95, y: 20, opacity: 0 }}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="project-detail-title"
+                        initial={{ scale: 0.96, y: 16, opacity: 0 }}
                         animate={{ scale: 1, y: 0, opacity: 1 }}
-                        exit={{ scale: 0.95, y: 20, opacity: 0 }}
-                        transition={{ type: "spring", stiffness: 350, damping: 25 }}
-                        className={`w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] overflow-y-auto border rounded-3xl sm:rounded-4xl p-5 sm:p-6 md:p-8 cursor-default relative backdrop-blur-2xl ${cardBg}`}
+                        exit={{ scale: 0.96, y: 16, opacity: 0 }}
+                        transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                        className={`w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh] flex flex-col border rounded-2xl sm:rounded-3xl cursor-default relative overflow-hidden backdrop-blur-2xl ${cardBg}`}
                     >
                         {/* Background subtle glow */}
-                        <div className={`absolute top-0 right-0 w-64 h-64 rounded-full blur-[80px] -z-10 pointer-events-none ${isDarkMode ? 'bg-purple-600/10' : 'bg-purple-700/5'}`} />
+                        <div className={`absolute top-0 right-0 w-64 h-64 rounded-full blur-[80px] -z-10 pointer-events-none ${isDarkMode ? 'bg-violet-600/10' : 'bg-violet-600/5'}`} />
 
-                        {/* Header controls */}
-                        <div className="flex justify-between items-start gap-4">
-                            <span className={`font-mono text-[10px] font-bold tracking-widest uppercase border px-3 py-1 rounded-full ${isDarkMode ? 'text-purple-400 bg-purple-500/10 border-purple-500/20' : 'text-purple-800 bg-purple-50 border-purple-200'}`}>
-                                {project.company}
-                            </span>
-                            <button
-                                onClick={onClose}
-                                className={`p-2 rounded-full border transition-all cursor-pointer ${isDarkMode ? 'border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50' : 'border-zinc-200 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'}`}
-                                aria-label="Close modal"
-                            >
-                                <X size={16} />
-                            </button>
+                        {/* Sticky Modal Header */}
+                        <div className={`p-5 sm:p-6 pb-4 border-b shrink-0 ${isDarkMode ? 'border-zinc-800' : 'border-zinc-200'}`}>
+                            <div className="flex justify-between items-start gap-4">
+                                <div className="space-y-2 min-w-0">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className={`font-mono text-[11px] font-bold tracking-wider uppercase border px-2.5 py-0.5 rounded-full ${isDarkMode ? 'text-violet-300 bg-violet-500/10 border-violet-500/25' : 'text-violet-800 bg-violet-50 border-violet-200'}`}>
+                                            {project.company}
+                                        </span>
+                                        {project.category && (
+                                            <span className={`font-mono text-[11px] font-semibold tracking-wider uppercase border px-2.5 py-0.5 rounded-full ${isDarkMode ? 'text-zinc-300 bg-zinc-800/70 border-zinc-700' : 'text-zinc-700 bg-zinc-100 border-zinc-200'}`}>
+                                                {project.category}
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <h3 id="project-detail-title" className={`text-xl sm:text-2xl font-extrabold tracking-tight leading-snug ${isDarkMode ? 'text-zinc-50' : 'text-zinc-900'}`}>
+                                        {project.name}
+                                    </h3>
+
+                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
+                                        <div className={`flex items-center gap-1.5 ${textMuted}`}>
+                                            <Calendar size={13} />
+                                            <span>{project.period}</span>
+                                        </div>
+                                        {project.experience_id ? (
+                                            <div className={`flex items-center gap-1.5 ${isDarkMode ? 'text-violet-400' : 'text-violet-700'}`}>
+                                                <Briefcase size={13} />
+                                                <span>Professional Project</span>
+                                            </div>
+                                        ) : project.education_id ? (
+                                            <div className={`flex items-center gap-1.5 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                                                <GraduationCap size={13} />
+                                                <span>Academic Project</span>
+                                            </div>
+                                        ) : (
+                                            <div className={`flex items-center gap-1.5 ${textMuted}`}>
+                                                <Building2 size={13} />
+                                                <span>Standalone</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    className={`p-2 rounded-xl border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${isDarkMode ? 'border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800' : 'border-zinc-200 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'}`}
+                                    aria-label="Close modal"
+                                >
+                                    <X size={16} />
+                                </button>
+                            </div>
                         </div>
 
-                        {/* Project Info */}
-                        <div className="space-y-6 mt-6">
-                            <div className="space-y-2">
-                                <h3 className={`text-3xl font-black tracking-tight leading-tight ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
-                                    {project.name}
-                                </h3>
-                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold">
-                                    <div className="flex items-center gap-1.5 text-zinc-500">
-                                        <Calendar size={13} />
-                                        <span>{project.period}</span>
-                                    </div>
-                                    {project.experience_id ? (
-                                        <div className="flex items-center gap-1.5 text-purple-400">
-                                            <Briefcase size={13} />
-                                            <span>Professional Project</span>
-                                        </div>
-                                    ) : project.education_id ? (
-                                        <div className="flex items-center gap-1.5 text-emerald-400">
-                                            <GraduationCap size={13} />
-                                            <span>Academic Project</span>
-                                        </div>
-                                    ) : (
-                                        <div className="flex items-center gap-1.5 text-zinc-500">
-                                            <Building2 size={13} />
-                                            <span>Standalone</span>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
+                        {/* Scrollable Body (Evidence First: Metrics -> Links -> Overview -> Architecture -> Stack) */}
+                        <div className="flex-1 min-h-0 overflow-y-auto modal-scroll p-5 sm:p-6 space-y-5">
 
-                            {/* Divider */}
-                            <div className={`h-px w-full ${isDarkMode ? 'bg-zinc-800/50' : 'bg-zinc-200/60'}`} />
-
-                            {/* Details text */}
-                            <div className="space-y-3">
-                                <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-zinc-500'}`}>
-                                    Description & Details
-                                </h4>
-                                <p className={`text-sm sm:text-base font-medium leading-relaxed whitespace-pre-wrap text-justify ${textMuted}`}>
-                                    {project.details}
-                                </p>
-                            </div>
-
-                            {/* Quantifiable Impact & Metrics (Recruiter Focus) */}
+                            {/* 1. Quantifiable Impact & Metrics (Top of Modal) */}
                             {project.metrics && (
-                                <div className="space-y-3">
+                                <div className="space-y-2">
                                     <div className="flex items-center gap-2">
-                                        <BarChart3 size={15} className="text-purple-700 dark:text-purple-400" />
-                                        <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-purple-300' : 'text-purple-800'}`}>
-                                            Quantifiable Impact & Results
+                                        <BarChart3 size={15} className={isDarkMode ? 'text-emerald-400' : 'text-emerald-700'} />
+                                        <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-emerald-300' : 'text-emerald-800'}`}>
+                                            Quantifiable Impact &amp; Results
                                         </h4>
                                     </div>
-                                    <div className={`p-4 rounded-2xl border text-sm font-medium leading-relaxed ${
-                                        isDarkMode 
-                                            ? 'bg-purple-950/25 border-purple-900/40 text-zinc-200' 
-                                            : 'bg-purple-50/60 border-purple-200/80 text-zinc-800'
+                                    <div className={`p-4 rounded-xl border text-sm font-semibold leading-relaxed text-left ${
+                                        isDarkMode
+                                            ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-200'
+                                            : 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
                                     }`}>
                                         {project.metrics}
                                     </div>
                                 </div>
                             )}
 
-                            {/* Verification Links (GitHub / Live Demo) */}
-                            {(project.repo_url || project.demo_url) && (
-                                <div className="space-y-3">
-                                    <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-zinc-500'}`}>
-                                        Verification & Demo
+                            {/* 2. Verification Links (GitHub / API Docs / Live Demo / NDA Notice) */}
+                            {(safeRepoUrl || safeDemoUrl || safeApiDocsUrl || showNdaNotice) && (
+                                <div className="space-y-2.5">
+                                    <h4 className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>
+                                        Verification &amp; Endpoints
                                     </h4>
-                                    <div className="flex flex-wrap gap-2.5">
-                                        {project.repo_url && sanitizeHttpUrl(project.repo_url) && (
+                                    <div className="flex flex-wrap gap-2">
+                                        {safeRepoUrl && (
                                             <a
-                                                href={sanitizeHttpUrl(project.repo_url)!}
+                                                href={safeRepoUrl}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                                                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
                                                     isDarkMode
                                                         ? 'bg-zinc-950/60 border-zinc-800 text-zinc-200 hover:bg-zinc-800 hover:text-white'
                                                         : 'bg-white border-zinc-300 text-zinc-800 hover:bg-zinc-100 hover:text-black'
                                                 }`}
                                             >
-                                                <Code2 size={14} className="text-purple-400" />
+                                                <Code2 size={14} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
                                                 <span>Source Code</span>
                                                 <ArrowUpRight size={13} className="opacity-70" />
                                             </a>
                                         )}
-                                        {project.demo_url && sanitizeHttpUrl(project.demo_url) && (
+                                        {safeApiDocsUrl && (
                                             <a
-                                                href={sanitizeHttpUrl(project.demo_url)!}
+                                                href={safeApiDocsUrl}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-purple-800 hover:bg-purple-700 text-white transition-colors shadow-sm"
+                                                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                                    isDarkMode
+                                                        ? 'bg-zinc-950/60 border-zinc-800 text-zinc-200 hover:bg-zinc-800 hover:text-white'
+                                                        : 'bg-white border-zinc-300 text-zinc-800 hover:bg-zinc-100 hover:text-black'
+                                                }`}
                                             >
-                                                <ExternalLink size={14} />
-                                                <span>Live Demo / API</span>
+                                                <BookOpen size={14} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
+                                                <span>API Docs / Swagger</span>
                                                 <ArrowUpRight size={13} className="opacity-70" />
                                             </a>
+                                        )}
+                                        {safeDemoUrl && (
+                                            <a
+                                                href={safeDemoUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-white transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                                    isDarkMode
+                                                        ? 'bg-violet-600 hover:bg-violet-500'
+                                                        : 'bg-violet-700 hover:bg-violet-600'
+                                                }`}
+                                            >
+                                                <ExternalLink size={14} />
+                                                <span>Live Demo</span>
+                                                <ArrowUpRight size={13} className="opacity-70" />
+                                            </a>
+                                        )}
+                                    </div>
+                                    {showNdaNotice && (
+                                        <div className={`flex items-start gap-2.5 p-3.5 rounded-xl border text-xs leading-relaxed ${
+                                            isDarkMode
+                                                ? 'bg-zinc-950/60 border-zinc-800 text-zinc-400'
+                                                : 'bg-zinc-50 border-zinc-200 text-zinc-600'
+                                        }`}>
+                                            <Lock size={14} className={`shrink-0 mt-0.5 ${isDarkMode ? 'text-violet-400' : 'text-violet-700'}`} />
+                                            <span>
+                                                Proprietary / NDA Enterprise Codebase — Architecture walkthrough and design trade-offs available during technical interview.
+                                            </span>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* 3. Overview / Problem Statement */}
+                            <div className="space-y-2.5">
+                                <h4 className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>
+                                    Overview &amp; Scope
+                                </h4>
+                                {parsedDetails.bullets.length > 1 ? (
+                                    <div className={`text-sm sm:text-[15px] leading-relaxed text-left space-y-2 max-w-prose ${isDarkMode ? 'text-zinc-300' : 'text-zinc-700'}`}>
+                                        {parsedDetails.leadIn && <p>{parsedDetails.leadIn}</p>}
+                                        <ul className="list-disc list-outside pl-5 space-y-1.5">
+                                            {parsedDetails.bullets.map((line, i) => (
+                                                <li key={i}>{line}</li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                ) : (
+                                    <p className={`text-sm sm:text-[15px] leading-relaxed whitespace-pre-wrap text-left max-w-prose ${isDarkMode ? 'text-zinc-300' : 'text-zinc-700'}`}>
+                                        {project.details}
+                                    </p>
+                                )}
+                            </div>
+
+                            {/* 4. Architecture & Key Engineering Decisions */}
+                            {project.architecture && (
+                                <div className="space-y-2.5">
+                                    <div className="flex items-center gap-2">
+                                        <Layers size={15} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
+                                        <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-300' : 'text-zinc-700'}`}>
+                                            Architecture &amp; Engineering Decisions
+                                        </h4>
+                                    </div>
+                                    <div className={`p-4 rounded-xl border text-sm leading-relaxed text-left ${
+                                        isDarkMode
+                                            ? 'bg-zinc-950/70 border-zinc-800 text-zinc-300'
+                                            : 'bg-zinc-50 border-zinc-200 text-zinc-800'
+                                    }`}>
+                                        {parsedArchitecture.bullets.length > 1 ? (
+                                            <ul className="list-disc list-outside pl-5 space-y-1.5">
+                                                {parsedArchitecture.bullets.map((item, i) => (
+                                                    <li key={i}>{item}</li>
+                                                ))}
+                                            </ul>
+                                        ) : (
+                                            <p className="whitespace-pre-wrap">{project.architecture}</p>
                                         )}
                                     </div>
                                 </div>
                             )}
 
-                            {/* Tech Stack */}
-                            <div className="space-y-3">
-                                <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-zinc-500'}`}>
+                            {/* Optional Architecture Diagram */}
+                            {safeArchImgUrl && (
+                                <div className="space-y-2">
+                                    <h4 className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>
+                                        System Architecture Diagram
+                                    </h4>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsDiagramZoomed(true)}
+                                        className={`group relative w-full rounded-xl overflow-hidden border cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                            isDarkMode ? 'border-zinc-800 bg-zinc-950' : 'border-zinc-200 bg-zinc-50'
+                                        }`}
+                                    >
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                            src={safeArchImgUrl}
+                                            alt={`${project.name} architecture diagram`}
+                                            className="w-full max-h-64 object-contain p-2"
+                                        />
+                                        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/75 text-white text-[11px] font-semibold opacity-85 group-hover:opacity-100 transition-opacity">
+                                            <ZoomIn size={12} />
+                                            Zoom
+                                        </span>
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* 5. Tech Stack */}
+                            <div className="space-y-2.5">
+                                <h4 className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>
                                     Technologies Used
                                 </h4>
-                                <div className="flex flex-wrap gap-2">
+                                <div className="flex flex-wrap gap-1.5">
                                     {project.tech && project.tech.map((t: string) => (
                                         <span
                                             key={t}
-                                            className={`px-3 py-1.5 font-sans text-xs font-semibold rounded-xl border ${isDarkMode ? 'bg-zinc-950/50 border-zinc-800 text-zinc-300' : 'bg-zinc-50 border-zinc-200 text-zinc-700'}`}
+                                            className={`px-2.5 py-1 font-mono text-xs font-semibold rounded-md border ${isDarkMode ? 'bg-zinc-950/60 border-zinc-800 text-zinc-300' : 'bg-zinc-50 border-zinc-200 text-zinc-700'}`}
                                         >
                                             {t}
                                         </span>
@@ -213,16 +345,15 @@ export default function ProjectDetailModal({
                                                 onNavigateSection(targetId);
                                             } else {
                                                 onClose();
-                                                document.body.style.overflow = 'unset';
                                                 requestAnimationFrame(() => {
                                                     document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                                                 });
                                             }
                                         }}
-                                        className={`w-full py-3.5 px-4 rounded-2xl border text-xs font-bold tracking-wider uppercase text-center cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2 ${
-                                            isDarkMode 
-                                            ? 'bg-purple-500/10 border-purple-500/20 text-purple-400 hover:bg-purple-500/20' 
-                                            : 'bg-purple-50 border-purple-200 text-purple-800 hover:bg-purple-100/70 shadow-sm'
+                                        className={`w-full py-3 px-4 rounded-xl border text-xs font-bold tracking-wider uppercase text-center cursor-pointer transition-colors active:scale-[0.99] flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                            isDarkMode
+                                                ? 'bg-violet-500/10 border-violet-500/25 text-violet-300 hover:bg-violet-500/20'
+                                                : 'bg-violet-50 border-violet-200 text-violet-800 hover:bg-violet-100/80 shadow-xs'
                                         }`}
                                     >
                                         {project.experience_id ? 'View Career Journey' : 'View Academic Profile'}
@@ -231,6 +362,27 @@ export default function ProjectDetailModal({
                             )}
                         </div>
                     </motion.div>
+
+                    {/* Architecture Diagram Lightbox */}
+                    {isDiagramZoomed && safeArchImgUrl && (
+                        <div
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label={`${project.name} enlarged architecture diagram`}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setIsDiagramZoomed(false);
+                            }}
+                            className="fixed inset-0 z-70 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md cursor-zoom-out"
+                        >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                                src={safeArchImgUrl}
+                                alt={`${project.name} architecture diagram enlarged`}
+                                className="max-h-[88vh] max-w-[92vw] object-contain rounded-2xl border border-white/15 bg-zinc-950 shadow-2xl"
+                            />
+                        </div>
+                    )}
                 </motion.div>
             )}
         </AnimatePresence>

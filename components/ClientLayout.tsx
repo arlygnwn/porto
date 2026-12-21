@@ -24,18 +24,31 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
 
     return (
         <div
-            className={`relative min-h-screen overflow-x-clip font-sans antialiased transition-colors duration-200 ${isDarkMode ? 'bg-zinc-950 text-zinc-100' : 'bg-zinc-100 text-zinc-900'}`}
+            className={`relative min-h-screen overflow-x-clip font-sans antialiased transition-colors duration-200 ${isDarkMode ? 'bg-zinc-950 text-zinc-100' : 'bg-zinc-50 text-zinc-900'}`}
             style={{
                 backgroundImage: isDarkMode
-                    ? 'radial-gradient(circle at 0% 0%, rgba(88, 28, 135, 0.22), transparent 55%), radial-gradient(circle at 100% 100%, rgba(107, 33, 168, 0.14), transparent 50%)'
-                    : 'radial-gradient(circle at 0% 0%, rgba(203, 213, 225, 0.45), transparent 55%), radial-gradient(circle at 100% 100%, rgba(212, 212, 216, 0.4), transparent 50%)'
+                    ? 'radial-gradient(circle at 0% 0%, rgba(109, 40, 217, 0.18), transparent 55%), radial-gradient(circle at 100% 100%, rgba(124, 58, 237, 0.12), transparent 50%)'
+                    : 'radial-gradient(circle at 0% 0%, rgba(139, 92, 246, 0.08), transparent 55%), radial-gradient(circle at 100% 100%, rgba(212, 212, 216, 0.35), transparent 50%)'
             }}
         >
+            {/* Keyboard Accessibility: Skip to Main Content */}
+            <button
+                type="button"
+                onClick={() => {
+                    const target = document.getElementById('main-content');
+                    target?.focus();
+                    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-70 focus:px-4 focus:py-2 focus:rounded-xl focus:bg-violet-700 focus:text-white focus:text-xs focus:font-bold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-violet-400 cursor-pointer"
+            >
+                Skip to main content
+            </button>
+
             {/* Persistent Navigation Bar */}
             <Navbar />
 
             {/* Main Page Content (no z-index so fixed modals inside pages can stack above Navbar) */}
-            <div className="relative">
+            <div id="main-content" tabIndex={-1} className="relative outline-none">
                 {children}
             </div>
         </div>

@@ -1,101 +1,139 @@
 import React, { useMemo } from 'react';
 import {
-    Database, 
-    Server, 
-    Cloud, 
-    Smartphone, 
-    Globe, 
-    Wrench, 
-    Layers, 
-    Network, 
-    Eye, 
-    Cpu 
+    Database,
+    Server,
+    Cloud,
+    Smartphone,
+    Globe,
+    Wrench,
+    Layers,
+    Network,
+    Eye,
+    Cpu
 } from 'lucide-react';
 import ScrollReveal from '../ScrollReveal';
 import { sanitizeHttpUrl } from '@/utils/url';
+import { getBackendCategoryPriority } from '@/utils/text';
+import type { SiteSettingItem, SkillItem } from '@/types/portfolio';
+
+interface SkillDisplayItem extends SkillItem {
+    displayIcon: React.ReactNode;
+}
 
 const getCategoryIcon = (category: string, size = 18) => {
     const cat = category?.toLowerCase() || '';
 
-    // IoT & Computer Vision
     if (cat.includes('iot') || cat.includes('vision') || cat.includes('computer vision')) {
-        return <Eye size={size} className="text-violet-500 dark:text-violet-400" />;
+        return <Eye size={size} className="text-violet-600 dark:text-violet-400" />;
     }
-    // Network Administration
     if (cat.includes('network')) {
-        return <Network size={size} className="text-cyan-500 dark:text-cyan-400" />;
+        return <Network size={size} className="text-cyan-600 dark:text-cyan-400" />;
     }
-    // Database Management
     if (cat.includes('database') || cat.includes('storage') || cat.includes('sql')) {
-        return <Database size={size} className="text-emerald-500 dark:text-emerald-400" />;
+        return <Database size={size} className="text-emerald-600 dark:text-emerald-400" />;
     }
-    // DevOps & Cloud
     if (cat.includes('devops') || cat.includes('cloud') || cat.includes('ci/cd')) {
-        return <Cloud size={size} className="text-sky-500 dark:text-sky-400" />;
+        return <Cloud size={size} className="text-sky-600 dark:text-sky-400" />;
     }
-    // Backend Developer
     if (cat.includes('backend') || cat.includes('api') || cat.includes('server')) {
-        return <Server size={size} className="text-orange-500 dark:text-orange-400" />;
+        return <Server size={size} className="text-orange-600 dark:text-orange-400" />;
     }
-    // Mobile
     if (cat.includes('mobile') || cat.includes('android') || cat.includes('ios')) {
-        return <Smartphone size={size} className="text-purple-500 dark:text-purple-400" />;
+        return <Smartphone size={size} className="text-violet-600 dark:text-violet-400" />;
     }
-    // Frontend / Web
     if (cat.includes('frontend') || cat.includes('web') || cat.includes('ui')) {
-        return <Globe size={size} className="text-purple-700 dark:text-purple-400" />;
+        return <Globe size={size} className="text-violet-700 dark:text-violet-400" />;
     }
-    // Tools / System / Embedded
     if (cat.includes('hardware') || cat.includes('embedded')) {
-        return <Cpu size={size} className="text-amber-500 dark:text-amber-400" />;
+        return <Cpu size={size} className="text-amber-600 dark:text-amber-400" />;
     }
     if (cat.includes('tool') || cat.includes('system')) {
-        return <Wrench size={size} className="text-teal-500 dark:text-teal-400" />;
+        return <Wrench size={size} className="text-teal-600 dark:text-teal-400" />;
     }
 
-    return <Layers size={size} className="text-purple-700 dark:text-purple-400" />;
+    return <Layers size={size} className="text-violet-700 dark:text-violet-400" />;
 };
 
-const SkillCard = ({ category, icon, items, isLarge, isDarkMode, handleSkillClick, delay }: SkillCardProps) => {
+interface SkillCardProps {
+    category: string;
+    icon: React.ReactNode;
+    items: SkillDisplayItem[];
+    isDarkMode: boolean;
+    skillProjectCounts: Record<string, number>;
+    handleSkillClick: (skillName: string) => void;
+    delay: number;
+}
+
+const SkillCard = ({
+    category,
+    icon,
+    items,
+    isDarkMode,
+    skillProjectCounts,
+    handleSkillClick,
+    delay
+}: SkillCardProps) => {
     return (
         <ScrollReveal
             delay={delay}
-            className={`border rounded-3xl sm:rounded-4xl p-5 sm:p-6 lg:p-8 flex flex-col gap-4 sm:gap-6 relative overflow-hidden transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 group w-full
-                ${isLarge ? 'md:col-span-2 lg:col-span-2' : 'col-span-1'}
+            className={`border rounded-2xl sm:rounded-3xl p-5 sm:p-6 flex flex-col gap-4 sm:gap-5 relative overflow-hidden transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 group w-full
                 ${isDarkMode
-                    ? 'bg-linear-to-br from-zinc-900/90 to-zinc-950/90 border-zinc-800/80 hover:border-purple-500/50 hover:shadow-[0_8px_24px_rgb(147,51,234,0.12)]'
-                    : 'bg-linear-to-br from-white/95 to-zinc-50/95 border-zinc-200/80 hover:border-purple-700/40 hover:shadow-[0_8px_24px_rgb(107,33,168,0.1)]'
+                    ? 'bg-linear-to-br from-zinc-900/90 to-zinc-950/90 border-zinc-800/80 hover:border-violet-500/45 hover:shadow-[0_8px_24px_rgb(124,58,237,0.12)]'
+                    : 'bg-white border-zinc-200/90 hover:border-violet-600/35 hover:shadow-[0_8px_24px_rgb(109,40,217,0.08)]'
                 }`}
         >
-            {/* Subtle gradient overlay on hover */}
-            <div className={`absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none -z-10 ${isDarkMode ? 'bg-[radial-gradient(ellipse_at_top_right,var(--tw-gradient-stops))] from-purple-500/20 via-transparent to-transparent' : 'bg-[radial-gradient(ellipse_at_top_right,var(--tw-gradient-stops))] from-purple-700/10 via-transparent to-transparent'}`} />
+            <div className={`absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none -z-10 ${isDarkMode ? 'bg-[radial-gradient(ellipse_at_top_right,var(--tw-gradient-stops))] from-violet-500/15 via-transparent to-transparent' : 'bg-[radial-gradient(ellipse_at_top_right,var(--tw-gradient-stops))] from-violet-600/8 via-transparent to-transparent'}`} />
 
-            <div className="flex items-center gap-3 sm:gap-4 relative z-10">
-                <div className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border shadow-sm transition-colors ${isDarkMode ? 'bg-zinc-800/80 border-zinc-700/50 group-hover:border-purple-500/50 text-purple-400 group-hover:bg-purple-500/10' : 'bg-white border-zinc-200 group-hover:border-purple-300 text-purple-800 group-hover:bg-purple-50'}`}>
+            <div className="flex items-center gap-3 relative z-10">
+                <div className={`p-2.5 rounded-xl border shadow-xs transition-colors ${isDarkMode ? 'bg-zinc-800/80 border-zinc-700/60 group-hover:border-violet-500/45 group-hover:bg-violet-500/10' : 'bg-zinc-50 border-zinc-200 group-hover:border-violet-300 group-hover:bg-violet-50'}`}>
                     {icon}
                 </div>
-                <h3 className={`text-lg sm:text-xl md:text-2xl font-black tracking-tight ${isDarkMode ? 'text-zinc-100 group-hover:text-purple-300 transition-colors' : 'text-zinc-900 group-hover:text-purple-800 transition-colors'}`}>{category}</h3>
+                <h3 className={`text-lg sm:text-xl font-bold tracking-tight transition-colors ${isDarkMode ? 'text-zinc-50 group-hover:text-violet-300' : 'text-zinc-900 group-hover:text-violet-800'}`}>
+                    {category}
+                </h3>
             </div>
 
-            <div className="flex flex-wrap gap-1.5 sm:gap-2 md:gap-3 mt-1 sm:mt-2 relative z-10">
-                {items.map((skill: any) => (
-                    <button
-                        type="button"
-                        key={skill.id || skill.skill_nm}
-                        onClick={() => handleSkillClick(skill.skill_nm)}
-                        className={`border px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 sm:gap-2.5 cursor-pointer
-                            transition-[transform,color,background-color,border-color] duration-150 hover:-translate-y-0.5 active:scale-95 shadow-xs
-                            ${isDarkMode
-                                ? 'bg-zinc-900/80 border-zinc-800 text-zinc-300 hover:text-white hover:border-purple-500/60 hover:bg-purple-500/20'
-                                : 'bg-white border-zinc-200/80 text-zinc-700 hover:text-purple-900 hover:border-purple-700/50 hover:bg-purple-50'
-                            }`}
-                    >
-                        <div className="flex items-center justify-center shrink-0 w-5 h-5 bg-transparent rounded-md overflow-hidden">
-                            {skill.displayIcon}
-                        </div>
-                        <span className="truncate">{skill.skill_nm}</span>
-                    </button>
-                ))}
+            <div className="flex flex-wrap gap-2 relative z-10">
+                {items.map((skill) => {
+                    const count = skillProjectCounts[skill.skill_nm] || 0;
+                    const isCore = Boolean(skill.is_core) || String(skill.proficiency || '').toLowerCase() === 'core';
+
+                    return (
+                        <button
+                            type="button"
+                            key={skill.id || skill.skill_nm}
+                            onClick={() => handleSkillClick(skill.skill_nm)}
+                            title={count > 0 ? `Click to view ${count} project${count === 1 ? '' : 's'} using ${skill.skill_nm}` : `Filter projects by ${skill.skill_nm}`}
+                            className={`border px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer
+                                transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500
+                                ${isCore
+                                    ? (isDarkMode
+                                        ? 'bg-violet-500/12 border-violet-500/40 text-zinc-50 hover:bg-violet-500/20'
+                                        : 'bg-violet-50 border-violet-300 text-violet-950 hover:bg-violet-100')
+                                    : (isDarkMode
+                                        ? 'bg-zinc-900/80 border-zinc-800 text-zinc-300 hover:text-white hover:border-violet-500/50 hover:bg-violet-500/15'
+                                        : 'bg-white border-zinc-200 text-zinc-700 hover:text-violet-900 hover:border-violet-600/40 hover:bg-violet-50')
+                                }`}
+                        >
+                            {isCore && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-violet-500 shrink-0" aria-hidden="true" />
+                            )}
+                            <div className="flex items-center justify-center shrink-0 w-4 h-4 bg-transparent rounded overflow-hidden">
+                                {skill.displayIcon}
+                            </div>
+                            <span className="truncate">{skill.skill_nm}</span>
+                            {count > 0 && (
+                                <span className={`font-mono text-[11px] px-1.5 py-0.5 rounded-md ${
+                                    isDarkMode
+                                        ? 'bg-zinc-800 text-zinc-300'
+                                        : 'bg-zinc-100 text-zinc-600'
+                                }`}>
+                                    {count}
+                                </span>
+                            )}
+                        </button>
+                    );
+                })}
             </div>
         </ScrollReveal>
     );
@@ -103,27 +141,24 @@ const SkillCard = ({ category, icon, items, isLarge, isDarkMode, handleSkillClic
 
 interface SkillsProps {
     isDarkMode: boolean;
-    skills: any[];
+    skills: SkillItem[];
+    skillProjectCounts?: Record<string, number>;
+    sectionSetting?: SiteSettingItem | null;
     handleSkillClick: (skillName: string) => void;
 }
 
-interface SkillCardProps {
-    category: string;
-    icon: React.ReactNode;
-    items: any[];
-    isLarge: boolean;
-    isDarkMode: boolean;
-    handleSkillClick: (skillName: string) => void;
-    delay: number;
-}
-
-
-export default function Skills({ isDarkMode, skills, handleSkillClick }: SkillsProps) {
+export default function Skills({
+    isDarkMode,
+    skills,
+    skillProjectCounts = {},
+    sectionSetting,
+    handleSkillClick
+}: SkillsProps) {
     const textMuted = isDarkMode ? 'text-zinc-400' : 'text-zinc-600';
 
-    // Group skills by category
-    const groupedSkills = useMemo(() => {
-        const groups: Record<string, { icon: React.ReactNode, items: any[] }> = {};
+    // Group skills by category and sort Backend -> Databases -> DevOps -> Networking -> Other
+    const orderedGroups = useMemo(() => {
+        const groups: Record<string, { icon: React.ReactNode; items: SkillDisplayItem[] }> = {};
         skills.forEach(skill => {
             const category = skill.services || 'Other Skills';
             if (!groups[category]) {
@@ -131,44 +166,82 @@ export default function Skills({ isDarkMode, skills, handleSkillClick }: SkillsP
             }
             const safeIconUrl = sanitizeHttpUrl(skill.icon_url);
             const displayIcon = safeIconUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
                 <img src={safeIconUrl} alt={`${skill.skill_nm} icon`} className="w-3.75 h-3.75 object-contain" />
             ) : getCategoryIcon(category, 15);
-            
+
             groups[category].items.push({ ...skill, displayIcon });
         });
-        return groups;
-    }, [skills]);
+
+        // Sort skills within each category: core first, then project usage count descending
+        for (const group of Object.values(groups)) {
+            group.items.sort((a, b) => {
+                const aCore = a.is_core || String(a.proficiency || '').toLowerCase() === 'core' ? 0 : 1;
+                const bCore = b.is_core || String(b.proficiency || '').toLowerCase() === 'core' ? 0 : 1;
+                if (aCore !== bCore) return aCore - bCore;
+
+                const aCount = skillProjectCounts[a.skill_nm] || 0;
+                const bCount = skillProjectCounts[b.skill_nm] || 0;
+                if (aCount !== bCount) return bCount - aCount;
+
+                return String(a.skill_nm || '').localeCompare(String(b.skill_nm || ''));
+            });
+        }
+
+        return Object.entries(groups).sort(([catA], [catB]) => {
+            const diff = getBackendCategoryPriority(catA) - getBackendCategoryPriority(catB);
+            return diff !== 0 ? diff : catA.localeCompare(catB);
+        });
+    }, [skills, skillProjectCounts]);
 
     return (
-        <section id="skills" className="w-full sm:min-h-[calc(100vh-4rem)] flex flex-col justify-center px-4 sm:px-6 lg:px-8 pt-8 pb-14 sm:pt-14 sm:pb-20 relative overflow-hidden">
-            <ScrollReveal className="w-full max-w-6xl mx-auto mb-8 sm:mb-16 relative z-10">
-                <h2 className={`text-3xl sm:text-4xl md:text-5xl font-black tracking-tighter ${isDarkMode ? 'text-zinc-100' : 'text-zinc-900'}`}>Technical Skills</h2>
-                <div className={`h-1 w-16 sm:w-20 mt-3 sm:mt-4 rounded-full ${isDarkMode ? 'bg-purple-500/60' : 'bg-purple-700/40'}`} />
-                <p className={`text-xs sm:text-base mt-3 sm:mt-6 font-medium ${textMuted}`}>A curated overview of the technologies and tools that power my projects.</p>
+        <section id="skills" className="w-full flex flex-col justify-center px-4 sm:px-6 lg:px-8 py-14 sm:py-20 lg:py-24 relative overflow-hidden">
+            <ScrollReveal className="w-full max-w-6xl mx-auto mb-8 sm:mb-12 relative z-10">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                    <div>
+                        <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${isDarkMode ? 'text-zinc-50' : 'text-zinc-900'}`}>
+                            {sectionSetting?.title || 'Technical Skills'}
+                        </h2>
+                        <div className={`h-1 w-14 sm:w-16 mt-3 rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
+                        {sectionSetting?.subtitle && (
+                            <p className={`text-sm sm:text-[15px] mt-3 font-normal max-w-2xl ${textMuted}`}>
+                                {sectionSetting.subtitle}
+                            </p>
+                        )}
+                    </div>
+
+                    {/* Inline Legend for Mobile & Desktop Clarity */}
+                    <div className={`flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium ${textMuted}`}>
+                        <span className="inline-flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-violet-500" aria-hidden="true" />
+                            <span>Core Production Stack</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                            <span className={`font-mono text-[11px] px-1.5 py-0.5 rounded-md ${isDarkMode ? 'bg-zinc-800 text-zinc-300' : 'bg-zinc-200/80 text-zinc-700'}`}>3</span>
+                            <span>Projects Using Tech</span>
+                        </span>
+                    </div>
+                </div>
             </ScrollReveal>
 
             <div className="w-full max-w-6xl mx-auto relative z-10">
-                {skills.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-                        {Object.entries(groupedSkills).map(([category, { icon, items }], idx) => {
-                            // Bento box pattern: span multiple columns for emphasis
-                            const isLarge = idx === 0 || idx === 3 || idx === 5;
-                            return (
-                                <SkillCard
-                                    key={category}
-                                    category={category}
-                                    icon={icon}
-                                    items={items}
-                                    isLarge={isLarge}
-                                    isDarkMode={isDarkMode}
-                                    handleSkillClick={handleSkillClick}
-                                    delay={idx * 40}
-                                />
-                            );
-                        })}
+                {orderedGroups.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                        {orderedGroups.map(([category, { icon, items }], idx) => (
+                            <SkillCard
+                                key={category}
+                                category={category}
+                                icon={icon}
+                                items={items}
+                                isDarkMode={isDarkMode}
+                                skillProjectCounts={skillProjectCounts}
+                                handleSkillClick={handleSkillClick}
+                                delay={idx * 40}
+                            />
+                        ))}
                     </div>
                 ) : (
-                    <div className={`border border-dashed rounded-4xl p-16 text-center font-sans tracking-wide w-full ${isDarkMode ? 'bg-zinc-900/60 border-zinc-800 text-zinc-500' : 'bg-white/80 border-zinc-200 text-zinc-400'}`}>
+                    <div className={`border border-dashed rounded-2xl p-12 text-center font-sans text-sm w-full ${isDarkMode ? 'bg-zinc-900/60 border-zinc-800 text-zinc-400' : 'bg-white border-zinc-200 text-zinc-600'}`}>
                         No skills found.
                     </div>
                 )}
@@ -176,4 +249,3 @@ export default function Skills({ isDarkMode, skills, handleSkillClick }: SkillsP
         </section>
     );
 }
-

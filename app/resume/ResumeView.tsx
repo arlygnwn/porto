@@ -17,6 +17,14 @@ import {
     FileText
 } from 'lucide-react';
 import { formatDatePeriod } from '@/utils/date';
+import { parseDescriptionLines, resolveCandidateNames, selectPrioritizedBackendSkills } from '@/utils/text';
+import type {
+    EducationItem,
+    ExperienceItem,
+    ProfileData,
+    ProjectItem,
+    SkillItem,
+} from '@/types/portfolio';
 
 function GithubIcon({ size = 12, className = "" }: { size?: number; className?: string }) {
     return (
@@ -37,53 +45,17 @@ function GithubIcon({ size = 12, className = "" }: { size?: number; className?: 
     );
 }
 
-function parseDescriptionLines(text: unknown): { leadIn: string | null; bullets: string[] } {
-    if (typeof text !== 'string') return { leadIn: null, bullets: [] };
-    const rawLines = text
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean);
-
-    if (rawLines.length === 0) return { leadIn: null, bullets: [] };
-
-    const stripBullet = (line: string) => {
-        if (/^[•●▪◦‣]/.test(line)) return line.replace(/^[•●▪◦‣]+\s*/, '').trim();
-        return line.replace(/^[-*]\s+/, '').trim();
-    };
-
-    const hasExplicitBullets = rawLines.slice(1).some((line) => /^(?:[•●▪◦‣]|[-*]\s)/.test(line));
-    if (rawLines.length > 1 && rawLines[0].endsWith(':') && hasExplicitBullets) {
-        return {
-            leadIn: rawLines[0],
-            bullets: rawLines.slice(1).map(stripBullet).filter(Boolean),
-        };
-    }
-
-    if (rawLines.length === 1 && (rawLines[0].match(/[•●▪◦‣]/g)?.length ?? 0) >= 2) {
-        const splitBullets = rawLines[0]
-            .split(/[•●▪◦‣]+/)
-            .map((part) => part.trim())
-            .filter(Boolean);
-        return { leadIn: null, bullets: splitBullets };
-    }
-
-    return {
-        leadIn: null,
-        bullets: rawLines.map(stripBullet).filter(Boolean),
-    };
-}
-
 function ProjectDescription({ details, textClassName }: { details: unknown; textClassName: string }) {
     const { leadIn, bullets } = parseDescriptionLines(details);
 
     if (bullets.length === 0 && !leadIn) return null;
 
     if (bullets.length === 1 && !leadIn && bullets[0] === "No Description") {
-        return <p className={`mt-1 leading-relaxed text-justify ${textClassName}`}>{bullets[0]}</p>;
+        return <p className={`mt-1 leading-relaxed text-left ${textClassName}`}>{bullets[0]}</p>;
     }
 
     return (
-        <div className={`mt-1 leading-relaxed text-justify ${textClassName}`}>
+        <div className={`mt-1 leading-relaxed text-left ${textClassName}`}>
             {leadIn && <p className="mb-1">{leadIn}</p>}
             {bullets.length > 0 && (
                 <ul className="list-disc list-outside pl-4 space-y-0.5">
@@ -99,11 +71,11 @@ function ProjectDescription({ details, textClassName }: { details: unknown; text
 }
 
 interface ResumeViewProps {
-    initialProfile: Record<string, any> | null;
-    initialExperiences: any[];
-    initialEducations: any[];
-    initialProjectLibrary: any[];
-    initialSkills: any[];
+    initialProfile: ProfileData | null;
+    initialExperiences: ExperienceItem[];
+    initialEducations: EducationItem[];
+    initialProjectLibrary: ProjectItem[];
+    initialSkills: SkillItem[];
 }
 
 export default function ResumeView({
@@ -124,13 +96,14 @@ export default function ResumeView({
         location: "Indonesia",
         email: "contact@arly.dev",
         no_hp: "+62 812 3456 7890",
-        current_status: "Currently on Contract — Accepting Commissions",
-        availability: "Open for Commissions / 1 Month Notice for Full-Time Roles",
+        current_status: "Open to Backend Developer Roles",
+        availability: "Open to Full-Time Backend Roles",
         link_1: "https://github.com",
         link_2: "https://linkedin.com",
     };
 
-    const safeName = (profile?.name || "full_name").toLowerCase().trim().replace(/[^a-z0-9]+/g, '_');
+    const { fullName, shortName, hasDistinctShortName } = resolveCandidateNames(profile, 'Arly');
+    const safeName = (fullName || "full_name").toLowerCase().trim().replace(/[^a-z0-9]+/g, '_');
     const pdfFileName = `${safeName}_cv`;
 
     // Keep browser tab and document title strictly set to full_name_cv
@@ -171,7 +144,7 @@ export default function ResumeView({
         }
     ];
 
-    const sortedExperiences = [...experiences].sort((a: any, b: any) => {
+    const sortedExperiences = [...experiences].sort((a, b) => {
         const aTime = a.startDate ? new Date(a.startDate).getTime() : 0;
         const bTime = b.startDate ? new Date(b.startDate).getTime() : 0;
         if (!aTime && !bTime) return 0;
@@ -190,7 +163,7 @@ export default function ResumeView({
         }
     ];
 
-    const projects = (initialProjectLibrary && initialProjectLibrary.length > 0 ? initialProjectLibrary : [
+    const allProjects = initialProjectLibrary && initialProjectLibrary.length > 0 ? initialProjectLibrary : [
         {
             id: "p1",
             name: "High-Performance Real-Time Portfolio Platform",
@@ -215,19 +188,31 @@ export default function ResumeView({
             repo_url: "https://github.com",
             demo_url: null
         }
-    ]).filter((proj: any) => proj.experience_id !== null && proj.experience_id !== undefined);
-
-    // Categorized skills meeting HR Review Depth guidelines
-    const rawSkills = initialSkills && initialSkills.length > 0 ? initialSkills.map(s => s.skill_nm) : [
-        "Spring Boot", "Java", "Git", "MariaDB", "PostgreSQL", "Docker", "REST API",
-        "Redis", "Supabase", "Cloudflare Workers & Edge", "Microservices Architecture", "CI/CD & DevOps", "Linux & Systems"
     ];
 
-    const coreStack = [
+    // Prioritize professional projects, then backfill with top featured/standalone projects up to 4
+    const professionalProjects = allProjects.filter((proj) => proj.experience_id !== null && proj.experience_id !== undefined);
+    const otherProjects = allProjects.filter((proj) => proj.experience_id === null || proj.experience_id === undefined);
+    const projects = [...professionalProjects, ...otherProjects].slice(0, 4);
+
+    // Dynamically derive core backend stack from live skills with safe fallback
+    const defaultCoreStack = [
         "Spring Boot", "Java", "Git", "MariaDB", "PostgreSQL", "Docker", "REST API"
     ];
-
+    const rawSkills = initialSkills && initialSkills.length > 0 ? initialSkills.map(s => s.skill_nm) : [
+        ...defaultCoreStack,
+        "Redis", "Supabase", "Cloudflare Workers & Edge", "Microservices Architecture", "CI/CD & DevOps", "Linux & Systems"
+    ];
+    const dynamicCore = initialSkills && initialSkills.length > 0
+        ? selectPrioritizedBackendSkills(initialSkills, 8).map((s) => s.skill_nm)
+        : defaultCoreStack;
+    const coreStack = dynamicCore.length > 0 ? dynamicCore : defaultCoreStack;
     const secondaryStack = rawSkills.filter(s => !coreStack.includes(s));
+
+    const executiveSummary =
+        (typeof profile?.summary === 'string' && profile.summary.trim()) ||
+        (typeof profile?.description === 'string' && profile.description.trim()) ||
+        "Results-driven Backend Developer specialized in clean server-side architecture, relational database optimization, and resilient API design. Proven experience building maintainable backend services and automated CI/CD container pipelines.";
 
     const handleCopyLink = () => {
         if (navigator.clipboard) {
@@ -354,14 +339,19 @@ export default function ResumeView({
                                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                                     <div>
                                         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900">
-                                            {profile.name || "Candidate Name"}
+                                            {fullName}
+                                            {hasDistinctShortName && (
+                                                <span className="text-sm sm:text-base font-medium text-zinc-500 ml-2">
+                                                    ({shortName})
+                                                </span>
+                                            )}
                                         </h1>
                                         <p className="text-sm sm:text-base font-semibold text-indigo-700 print:text-zinc-800 mt-0.5">
                                             {profile.job || "Senior Backend Developer & Systems Specialist"}
                                         </p>
                                         <div className="mt-2 inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 print:border-none print:p-0 print:bg-transparent">
                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 print:hidden" />
-                                            <span>{profile.current_status || profile.availability || "Currently on Contract — Accepting Commissions"}</span>
+                                            <span>{profile.current_status || profile.availability || "Open to Backend Developer Roles"}</span>
                                         </div>
                                     </div>
 
@@ -416,8 +406,8 @@ export default function ResumeView({
                                         </h2>
                                     </div>
                                     <div className="md:col-span-8">
-                                        <p className="text-xs sm:text-[13px] text-zinc-700 leading-relaxed text-justify">
-                                            Results-driven Backend Developer specialized in clean server-side architecture, high-throughput microservices, and database tuning. Proven experience building fault-tolerant APIs, asynchronous worker queues, and zero-downtime CI/CD container pipelines. Dedicated to writing verifiable, maintainable code with high production reliability and sub-100ms response times.
+                                        <p className="text-xs sm:text-[13px] text-zinc-700 leading-relaxed text-left">
+                                            {executiveSummary}
                                         </p>
                                     </div>
                                 </div>
@@ -481,7 +471,7 @@ export default function ResumeView({
                                         </h2>
                                     </div>
                                     <div className="md:col-span-8 space-y-5">
-                                        {sortedExperiences.map((exp: any, idx: number) => (
+                                        {sortedExperiences.map((exp, idx: number) => (
                                             <div key={idx} className="print-break-inside-avoid">
                                                 <div className="text-xs font-mono font-semibold text-indigo-700 print:text-zinc-800">
                                                     {exp.period}
@@ -492,7 +482,7 @@ export default function ResumeView({
                                                 <div className="text-xs font-semibold text-zinc-600">
                                                     {exp.company}
                                                 </div>
-                                                <p className="mt-1.5 text-xs text-zinc-700 leading-relaxed text-justify">
+                                                <p className="mt-1.5 text-xs text-zinc-700 leading-relaxed text-left">
                                                     {exp.description}
                                                 </p>
 
@@ -502,7 +492,7 @@ export default function ResumeView({
                                                         <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-800 block mb-1">
                                                             Key Accomplishments:
                                                         </span>
-                                                        <ul className="list-disc list-inside space-y-1 text-xs text-zinc-700 text-justify">
+                                                        <ul className="list-disc list-inside space-y-1 text-xs text-zinc-700 text-left">
                                                             {exp.achievements.map((item: string, i: number) => (
                                                                 <li key={i} className="leading-relaxed">
                                                                     <span>{item}</span>
@@ -527,7 +517,7 @@ export default function ResumeView({
                                         <p className="text-[11px] text-zinc-500 mt-0.5">Verifiable code &amp; metrics</p>
                                     </div>
                                     <div className="md:col-span-8 space-y-4">
-                                        {projects.slice(0, 4).map((proj: any) => (
+                                        {projects.slice(0, 4).map((proj) => (
                                             <div key={proj.id} className="print-break-inside-avoid border-l-2 border-indigo-300 pl-3 py-0.5 print:border-zinc-400">
                                                 <div className="flex items-baseline justify-between gap-1">
                                                     <div className="text-xs font-bold text-zinc-900">
@@ -593,7 +583,7 @@ export default function ResumeView({
                                         </h2>
                                     </div>
                                     <div className="md:col-span-8 space-y-4">
-                                        {educations.map((edu: any, idx: number) => (
+                                        {educations.map((edu, idx: number) => (
                                             <div key={idx}>
                                                 <div className="text-xs font-mono font-semibold text-indigo-700 print:text-zinc-800">
                                                     {formatDatePeriod(edu.start_date)} — {formatDatePeriod(edu.end_date)}
@@ -633,13 +623,13 @@ export default function ResumeView({
                                     <div className="md:col-span-8 space-y-1.5 text-xs text-zinc-700">
                                         <div>
                                             <span className="font-semibold text-zinc-900">Current Status: </span>
-                                            <span>{profile.current_status || "Currently on Contract — Accepting Commissions"}</span>
+                                            <span>{profile.current_status || "Open to Backend Developer Roles"}</span>
                                         </div>
                                         <div>
                                             <span className="font-semibold text-zinc-900">Availability: </span>
-                                            <span>{profile.availability || "Open for Commissions / 1 Month Notice for Full-Time Roles"}</span>
+                                            <span>{profile.availability || profile.notice_period || "Open to Full-Time Backend Roles"}</span>
                                         </div>
-                                        <div className="text-justify">
+                                        <div className="text-left">
                                             <span className="font-semibold text-zinc-900">References: </span>
                                             <span>Professional references available upon request. Only select public code repositories are available on GitHub (not all project source code is publicly available due to client/NDA restrictions).</span>
                                         </div>
@@ -658,14 +648,19 @@ export default function ResumeView({
                                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                                     <div>
                                         <h1 className="text-3xl font-extrabold tracking-tight text-zinc-900">
-                                            {profile.name || "Candidate Name"}
+                                            {fullName}
+                                            {hasDistinctShortName && (
+                                                <span className="text-base font-medium text-zinc-500 ml-2">
+                                                    ({shortName})
+                                                </span>
+                                            )}
                                         </h1>
                                         <p className="text-base font-semibold text-indigo-700 print:text-zinc-700 mt-1">
                                             {profile.job || "Backend Developer & Systems Specialist"}
                                         </p>
                                         <div className="mt-2 inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 print:border-none print:p-0 print:text-zinc-600">
                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 print:hidden" />
-                                            <span>{profile.current_status || profile.availability || "Currently on Contract — Accepting Commissions"}</span>
+                                            <span>{profile.current_status || profile.availability || "Open to Backend Developer Roles"}</span>
                                         </div>
                                     </div>
 
@@ -684,8 +679,8 @@ export default function ResumeView({
                                 <h2 className="text-xs font-bold tracking-wider text-zinc-900 uppercase border-b border-zinc-200 pb-1 mb-2">
                                     Professional Summary
                                 </h2>
-                                <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed text-justify">
-                                    Results-driven Backend Developer specialized in designing clean, scalable server-side solutions, high-performance API architectures, and resilient distributed systems. Experienced in relational database optimization with PostgreSQL, low-latency asynchronous worker pipelines, and modern DevOps containerization.
+                                <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed text-left">
+                                    {executiveSummary}
                                 </p>
                             </section>
 
@@ -726,7 +721,7 @@ export default function ResumeView({
                                     Professional Experience
                                 </h2>
                                 <div className="space-y-4">
-                                    {sortedExperiences.map((exp: any, idx: number) => (
+                                    {sortedExperiences.map((exp, idx: number) => (
                                         <div key={idx} className="print-break-inside-avoid">
                                             <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
                                                 <div>
@@ -735,11 +730,11 @@ export default function ResumeView({
                                                 </div>
                                                 <span className="text-xs font-mono text-zinc-500">{exp.period}</span>
                                             </div>
-                                            <p className="text-xs sm:text-sm text-zinc-700 mt-1 leading-relaxed text-justify">
+                                            <p className="text-xs sm:text-sm text-zinc-700 mt-1 leading-relaxed text-left">
                                                 {exp.description}
                                             </p>
-                                            {exp.achievements && (
-                                                <ul className="list-disc list-inside mt-1.5 text-xs text-zinc-700 space-y-0.5 text-justify">
+                                            {exp.achievements && exp.achievements.length > 0 && (
+                                                <ul className="list-disc list-inside mt-1.5 text-xs text-zinc-700 space-y-0.5 text-left">
                                                     {exp.achievements.map((item: string, i: number) => (
                                                         <li key={i}>{item}</li>
                                                     ))}
@@ -756,7 +751,7 @@ export default function ResumeView({
                                     Featured Projects &amp; Impact
                                 </h2>
                                 <div className="space-y-4">
-                                    {projects.slice(0, 4).map((proj: any) => (
+                                    {projects.slice(0, 4).map((proj) => (
                                         <div key={proj.id} className="print-break-inside-avoid border-l-2 border-indigo-200 pl-3 py-0.5">
                                             <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
                                                 <h3 className="text-sm font-bold text-zinc-900">{proj.name}</h3>
@@ -779,7 +774,7 @@ export default function ResumeView({
                                     Education &amp; Credentials
                                 </h2>
                                 <div className="space-y-3">
-                                    {educations.map((edu: any, idx: number) => (
+                                    {educations.map((edu, idx: number) => (
                                         <div key={idx}>
                                             <div className="flex justify-between items-baseline">
                                                 <h3 className="text-sm font-bold text-zinc-900">{edu.degree} in {edu.field_of_study}</h3>

@@ -5,8 +5,10 @@ import React, { useEffect, useRef, useState } from 'react';
 interface ScrollRevealProps extends React.HTMLAttributes<HTMLDivElement> {
     children: React.ReactNode;
     className?: string;
+    /** Reveal delay in milliseconds */
     delay?: number;
     direction?: 'up' | 'down' | 'left' | 'right' | 'none';
+    /** Transition duration in milliseconds */
     duration?: number;
 }
 
@@ -23,7 +25,7 @@ export default function ScrollReveal({
     className = "",
     delay = 0,
     direction = 'up',
-    duration = 320,
+    duration = 280,
     style,
     ...props
 }: ScrollRevealProps) {
@@ -34,7 +36,12 @@ export default function ScrollReveal({
         const el = ref.current;
         if (!el) return;
 
-        if (typeof IntersectionObserver === 'undefined') {
+        const prefersReducedMotion =
+            typeof window !== 'undefined' &&
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        if (prefersReducedMotion || typeof IntersectionObserver === 'undefined') {
             const rafId = requestAnimationFrame(() => setIsVisible(true));
             return () => cancelAnimationFrame(rafId);
         }
@@ -53,8 +60,8 @@ export default function ScrollReveal({
         return () => observer.disconnect();
     }, []);
 
-    const delayMs = delay > 10 ? delay : Math.round(delay * 1000);
-    const durationMs = duration > 10 ? duration : Math.round(duration * 1000);
+    const delayMs = Math.max(0, Math.round(delay));
+    const durationMs = Math.max(0, Math.round(duration));
 
     return (
         <div

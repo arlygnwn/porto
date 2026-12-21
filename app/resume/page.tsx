@@ -1,7 +1,14 @@
 import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
-import { fetchAndProcessPortfolioData } from '@/utils/portfolio';
+import { fetchAndProcessPortfolioData, withTimeout } from '@/utils/portfolio';
+import type {
+    EducationItem,
+    ExperienceItem,
+    ProfileData,
+    ProjectItem,
+    SkillItem,
+} from '@/types/portfolio';
 import ResumeView from './ResumeView';
 
 export const metadata: Metadata = {
@@ -16,32 +23,34 @@ export default async function ResumePage() {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
-    let initialProfile: any = null;
-    let initialExperiences: any[] = [];
-    let initialEducations: any[] = [];
-    let initialProjectLibrary: any[] = [];
-    let initialSkills: any[] = [];
+    let initialProfile: ProfileData | null = null;
+    let initialExperiences: ExperienceItem[] = [];
+    let initialEducations: EducationItem[] = [];
+    let initialProjectLibrary: ProjectItem[] = [];
+    let initialSkills: SkillItem[] = [];
 
     if (targetUuid && supabaseUrl && supabaseKey) {
         try {
             const supabase = createClient(supabaseUrl, supabaseKey);
 
-            // Fetch with a 3.5s timeout safeguard so the page never hangs if Supabase is slow
-            const fetchPromise = fetchAndProcessPortfolioData(supabase, targetUuid);
-            const timeoutPromise = new Promise((_, reject) =>
-                setTimeout(() => reject(new Error("Supabase fetch timed out (3.5s)")), 3500)
+            // Fetch with an 8s timeout safeguard (timer cleared on settle) so slow/cold-start Supabase never hangs SSR
+            const processed = await withTimeout(
+                fetchAndProcessPortfolioData(supabase, targetUuid),
+                8000
             );
 
-            const processed: any = await Promise.race([fetchPromise, timeoutPromise]);
-
-            initialProfile = processed.myProfile;
-            initialExperiences = processed.experiences;
-            initialEducations = processed.educations;
-            initialProjectLibrary = processed.projectLibrary;
-            initialSkills = processed.skills;
+            if (processed) {
+                initialProfile = processed.myProfile;
+                initialExperiences = processed.experiences;
+                initialEducations = processed.educations;
+                initialProjectLibrary = processed.projectLibrary;
+                initialSkills = processed.skills;
+            } else {
+                console.warn("Resume SSR Supabase fetch timed out (8s); falling back to client-side fetch.");
+            }
 
         } catch (err) {
-            console.error("Resume server compilation fault:", err);
+            console.warn("Resume server compilation fallback:", err instanceof Error ? err.message : String(err));
         }
     }
 

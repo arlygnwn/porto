@@ -28,7 +28,7 @@ export default function Commission({ isDarkMode }: { isDarkMode: boolean }) {
                         </h2>
                         
                         <p className={`text-lg font-medium leading-relaxed mb-8 ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                            I am currently accepting freelance projects and commissions. Whether you need robust backend infrastructure, custom API development, or DevOps automation, let's build something amazing together.
+                            I am currently accepting freelance projects and commissions. Whether you need robust backend infrastructure, custom API development, or DevOps automation, let&apos;s build something amazing together.
                         </p>
 
                         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">

@@ -1,10 +1,22 @@
 import type { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
-import { fetchAndProcessPortfolioData } from '@/utils/portfolio';
+import { fetchAndProcessPortfolioData, withTimeout } from '@/utils/portfolio';
+import { extractProfileLinks, resolveCandidateNames } from '@/utils/text';
+import type {
+    CertificationItem,
+    EducationItem,
+    EngineeringPrincipleItem,
+    ExperienceItem,
+    NavMenuItem,
+    ProfileData,
+    ProjectItem,
+    SiteSettingItem,
+    SkillItem,
+} from '@/types/portfolio';
 import PortfolioLanding from './PortfolioLanding';
 
 export const metadata: Metadata = {
-    title: "Arly | Home",
+    title: "Arly | Backend Developer",
 };
 
 export const revalidate = false;
@@ -14,42 +26,89 @@ export default async function Page() {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
-    let initialProfile: any = null;
-    let initialExperiences: any[] = [];
-    let initialEducations: any[] = [];
-    let initialProjectLibrary: any[] = [];
-    let initialSkills: any[] = [];
+    let initialProfile: ProfileData | null = null;
+    let initialExperiences: ExperienceItem[] = [];
+    let initialEducations: EducationItem[] = [];
+    let initialProjectLibrary: ProjectItem[] = [];
+    let initialSkills: SkillItem[] = [];
+    let initialCertifications: CertificationItem[] = [];
+    let initialSiteSettings: Record<string, SiteSettingItem> = {};
+    let initialNavMenus: NavMenuItem[] = [];
+    let initialEngineeringPrinciples: EngineeringPrincipleItem[] = [];
+    let initialSkillProjectCounts: Record<string, number> = {};
+    let initialTotalExperienceLabel = 'Backend Engineer';
 
     if (targetUuid && supabaseUrl && supabaseKey) {
         try {
             const supabase = createClient(supabaseUrl, supabaseKey);
 
-            // Fetch with a 3.5s timeout so the page never hangs if Supabase is slow/unreachable
-            const fetchPromise = fetchAndProcessPortfolioData(supabase, targetUuid);
-            const timeoutPromise = new Promise((_, reject) =>
-                setTimeout(() => reject(new Error("Supabase fetch timed out (3.5s)")), 3500)
+            // Fetch with an 8s timeout (timer cleared on settle) so slow/cold-start Supabase never hangs SSR
+            const processed = await withTimeout(
+                fetchAndProcessPortfolioData(supabase, targetUuid),
+                8000
             );
 
-            const processed: any = await Promise.race([fetchPromise, timeoutPromise]);
-
-            initialProfile = processed.myProfile;
-            initialExperiences = processed.experiences;
-            initialEducations = processed.educations;
-            initialProjectLibrary = processed.projectLibrary;
-            initialSkills = processed.skills;
+            if (processed) {
+                initialProfile = processed.myProfile;
+                initialExperiences = processed.experiences;
+                initialEducations = processed.educations;
+                initialProjectLibrary = processed.projectLibrary;
+                initialSkills = processed.skills;
+                initialCertifications = processed.certifications || [];
+                initialSiteSettings = processed.siteSettings || {};
+                initialNavMenus = processed.navMenus || [];
+                initialEngineeringPrinciples = processed.engineeringPrinciples || [];
+                initialSkillProjectCounts = processed.skillProjectCounts || {};
+                initialTotalExperienceLabel = processed.totalExperienceLabel || 'Backend Engineer';
+            } else {
+                console.warn("SSR Supabase fetch timed out (8s); falling back to client-side fetch.");
+            }
 
         } catch (err) {
-            console.error("Server-side data compilation fault:", err);
+            console.warn("Server-side data compilation fallback:", err instanceof Error ? err.message : String(err));
         }
     }
 
+    const socialLinks = extractProfileLinks(initialProfile);
+    const { fullName, shortName, hasDistinctShortName } = resolveCandidateNames(initialProfile, 'Arly');
+    const sameAs = [socialLinks.github, socialLinks.linkedin, ...socialLinks.websites].filter(Boolean);
+    const knowsAbout = initialSkills.map((s) => s?.skill_nm).filter(Boolean).slice(0, 15);
+
+    const profileDescription = initialProfile?.summary || initialProfile?.description || null;
+
+    const personJsonLd = {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        name: fullName,
+        ...(hasDistinctShortName ? { alternateName: shortName } : {}),
+        jobTitle: initialProfile?.job || "Backend Developer",
+        url: "https://arly.tigaempat.com/",
+        ...(profileDescription ? { description: profileDescription } : {}),
+        ...(sameAs.length > 0 ? { sameAs } : {}),
+        ...(knowsAbout.length > 0 ? { knowsAbout } : {}),
+    };
+
     return (
-        <PortfolioLanding
-            initialProfile={initialProfile}
-            initialExperiences={initialExperiences}
-            initialEducations={initialEducations}
-            initialProjectLibrary={initialProjectLibrary}
-            initialSkills={initialSkills}
-        />
+        <>
+            <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{
+                    __html: JSON.stringify(personJsonLd).replace(/</g, '\\u003c'),
+                }}
+            />
+            <PortfolioLanding
+                initialProfile={initialProfile}
+                initialExperiences={initialExperiences}
+                initialEducations={initialEducations}
+                initialProjectLibrary={initialProjectLibrary}
+                initialSkills={initialSkills}
+                initialCertifications={initialCertifications}
+                initialSiteSettings={initialSiteSettings}
+                initialNavMenus={initialNavMenus}
+                initialEngineeringPrinciples={initialEngineeringPrinciples}
+                initialSkillProjectCounts={initialSkillProjectCounts}
+                initialTotalExperienceLabel={initialTotalExperienceLabel}
+            />
+        </>
     );
 }

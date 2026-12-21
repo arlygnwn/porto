@@ -1,218 +1,794 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-    Mail, ChevronUp, Server, Database, Cloud,
-    Terminal, Zap, CheckCircle2, ChevronDown
+    Mail,
+    ChevronUp,
+    Server,
+    Database,
+    Cloud,
+    ShieldCheck,
+    Code2,
+    CheckCircle2,
+    ChevronDown,
+    ArrowLeft,
+    ArrowRight,
+    ArrowUpRight,
+    Copy,
+    Check,
+    Phone,
+    Calendar,
+    Clock,
+    TrendingUp,
+    Sparkles
 } from 'lucide-react';
 import { useAppContext } from '@/providers/AppProvider';
+import { createClient } from '@/utils/supabase/client';
+import { fetchAndProcessPortfolioData, fetchCommissionCmsData, withTimeout } from '@/utils/portfolio';
+import { copyTextToClipboard, extractProfileLinks, resolveCandidateNames } from '@/utils/text';
+import type { CommissionCmsData, NavMenuItem, ProfileData, ProjectItem } from '@/types/portfolio';
 
-const services = [
-    {
-        title: "API Architecture",
-        desc: "High-performance, scalable REST & GraphQL APIs tailored for your business needs.",
-        icon: <Server size={24} />,
-        tech: ["Java", "Go", "Python"]
-    },
-    {
-        title: "Database Optimization",
-        desc: "Schema design, query tuning, and migration strategies for robust data layers.",
-        icon: <Database size={24} />,
-        tech: ["PostgreSQL", "Redis", "MariaDB"]
-    },
-    {
-        title: "DevOps & CI/CD",
-        desc: "Automated deployment pipelines and containerized infrastructure setup.",
-        icon: <Cloud size={24} />,
-        tech: ["Docker", "GitHub", "AWS"]
+function resolveServiceIcon(iconKey?: string | null): React.ReactNode {
+    switch ((iconKey || '').toLowerCase()) {
+        case 'database': return <Database size={20} />;
+        case 'cloud': return <Cloud size={20} />;
+        case 'shield': return <ShieldCheck size={20} />;
+        case 'code': return <Code2 size={20} />;
+        default: return <Server size={20} />;
     }
+}
+
+const wizardStepLabels = [
+    { num: 1, label: 'Service' },
+    { num: 2, label: 'Timeline' },
+    { num: 3, label: 'Budget & Notes' },
+    { num: 4, label: 'Send Brief' }
 ];
 
-const faqs = [
-    {
-        question: "How do you price your projects?",
-        answer: "I typically quote a fixed price based on the project scope and complexity after our initial consultation. For ongoing or undefined scopes, I offer a competitive hourly rate."
-    },
-    {
-        question: "What is your typical turnaround time?",
-        answer: "It depends heavily on the project size. Small API integrations can take 1-2 weeks, while full backend architectures might take 1-3 months. I will give you a clear timeline before we start."
-    },
-    {
-        question: "Do you work with existing codebases?",
-        answer: "Absolutely. A significant part of my work involves auditing, refactoring, and optimizing legacy backend systems to improve performance and maintainability."
-    }
-];
+interface CommissionClientProps {
+    initialProfile: ProfileData | null;
+    featuredProjects: ProjectItem[];
+    initialNavMenus?: NavMenuItem[];
+    initialCms?: CommissionCmsData | null;
+}
 
-export default function CommissionClient() {
-    const { isDarkMode } = useAppContext();
-    const [wizardStep, setWizardStep] = useState(0); // 0: Start, 1: Service, 2: Timeline, 3: Success/Mailto
+export default function CommissionClient({
+    initialProfile,
+    featuredProjects: initialFeaturedProjects = [],
+    initialNavMenus = [],
+    initialCms = null
+}: CommissionClientProps) {
+    const { isDarkMode, setNavMenus, setBrandName, setBrandTag } = useAppContext();
 
-    // Wizard state
-    const [selectedService, setSelectedService] = useState("");
-    const [selectedTimeline, setSelectedTimeline] = useState("");
+    const [profile, setProfile] = useState<ProfileData | null>(initialProfile);
+    const [featuredProjects, setFeaturedProjects] = useState<ProjectItem[]>(initialFeaturedProjects);
+    const [cms, setCms] = useState<CommissionCmsData | null>(initialCms);
 
-    const handleServiceSelect = (service: string) => {
-        setSelectedService(service);
-        setWizardStep(2);
+    // Sync Navbar menus and brand from SSR or client fetch
+    useEffect(() => {
+        if (initialNavMenus.length > 0) {
+            setNavMenus(initialNavMenus);
+        }
+    }, [initialNavMenus, setNavMenus]);
+
+    useEffect(() => {
+        const { shortName } = resolveCandidateNames(profile, '');
+        if (shortName) setBrandName(shortName);
+    }, [profile, setBrandName]);
+
+    // Client-side hydration fallback if SSR timed out or returned empty CMS tables
+    useEffect(() => {
+        if (initialProfile && initialCms && initialCms.services.length > 0) return;
+        const targetUuid = process.env.NEXT_PUBLIC_USER_UUID;
+        if (!targetUuid) return;
+
+        let cancelled = false;
+        const supabase = createClient();
+
+        async function loadFromDb() {
+            try {
+                const res = await withTimeout(
+                    Promise.all([
+                        fetchAndProcessPortfolioData(supabase, targetUuid!),
+                        fetchCommissionCmsData(supabase, targetUuid!)
+                    ]),
+                    8000
+                );
+                if (!res || cancelled) return;
+                const [processed, cmsData] = res;
+                setProfile(processed.myProfile);
+                setFeaturedProjects(processed.projectLibrary.slice(0, 3));
+                setCms(cmsData);
+                if (processed.navMenus && processed.navMenus.length > 0) {
+                    setNavMenus(processed.navMenus);
+                }
+                const tag = processed.siteSettings?.hero?.meta?.brand_tag || '';
+                if (tag) setBrandTag(tag);
+            } catch {
+                // Keep current state silently
+            }
+        }
+
+        loadFromDb();
+        return () => {
+            cancelled = true;
+        };
+    }, [initialProfile, initialCms, setNavMenus, setBrandTag]);
+
+    const activeServices = (cms?.services ?? []).map((s) => ({
+        id: s.title,
+        title: s.title,
+        turnaround: s.turnaround,
+        desc: s.description,
+        deliverables: s.deliverables,
+        tech: s.tech,
+        icon: resolveServiceIcon(s.icon_key),
+    }));
+
+    const activeTimelines = (cms?.timelines ?? []).map((t) => ({
+        label: t.label,
+        hint: t.description || '',
+    }));
+
+    const activeBudgetTiers = (cms?.budgets ?? []).map((b) => b.label);
+
+    const activeProcessSteps = (cms?.processSteps ?? []).map((p, i) => ({
+        step: p.code || String(i + 1).padStart(2, '0'),
+        title: p.label,
+        desc: p.description || '',
+    }));
+
+    const activeFaqs = cms?.faqs ?? [];
+
+    const heroSetting = cms?.heroSetting;
+    const heroMeta = heroSetting?.meta ?? {};
+    const heroBadge = heroSetting?.badge_text || '';
+    const heroTitle = heroSetting?.title || 'Commissions';
+    const heroSubtitle = heroSetting?.subtitle || '';
+
+    // 4-step brief builder state
+    const [wizardStep, setWizardStep] = useState<number>(1);
+    const [selectedService, setSelectedService] = useState<string>('');
+    const [selectedTimeline, setSelectedTimeline] = useState<string>('');
+    const [selectedBudget, setSelectedBudget] = useState<string>('');
+    const [projectNotes, setProjectNotes] = useState<string>('');
+    const [copiedBrief, setCopiedBrief] = useState<boolean>(false);
+    const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+    const links = extractProfileLinks(profile);
+    const { fullName, shortName } = resolveCandidateNames(profile, 'Portfolio');
+
+    const textPrimary = isDarkMode ? 'text-zinc-50' : 'text-zinc-900';
+    const textBody = isDarkMode ? 'text-zinc-300' : 'text-zinc-700';
+    const textMuted = isDarkMode ? 'text-zinc-400' : 'text-zinc-600';
+    const cardSurface = isDarkMode
+        ? 'bg-zinc-900/80 border-zinc-800/80'
+        : 'bg-white border-zinc-200/90 shadow-xs';
+
+    const handleServicePickFromCards = (serviceId: string) => {
+        setSelectedService(serviceId);
+        setWizardStep(activeTimelines.length > 0 ? 2 : 3);
+        document.getElementById('brief-builder')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
-    const handleTimelineSelect = (timeline: string) => {
-        setSelectedTimeline(timeline);
-        setWizardStep(3);
+    const handleResetWizard = () => {
+        setWizardStep(1);
+        setSelectedService('');
+        setSelectedTimeline('');
+        setSelectedBudget('');
+        setProjectNotes('');
+        setCopiedBrief(false);
     };
 
-    const generateMailto = () => {
-        const subject = encodeURIComponent(`New Project Inquiry: ${selectedService}`);
-        const body = encodeURIComponent(`Hi Arly,\n\nI am interested in hiring you for a ${selectedService} project.\n\nMy expected timeline is: ${selectedTimeline}.\n\nHere are some details about the project:\n\n[Please describe your project here]\n\nBest regards,\n[Your Name]`);
-        return `mailto:guest@tigaempat.com?subject=${subject}&body=${body}`;
+    const resolvedBudget = selectedBudget || activeBudgetTiers[activeBudgetTiers.length - 1] || 'To be discussed';
+
+    const briefPlainText = [
+        `Hi ${shortName},`,
+        '',
+        'I would like to inquire about a project commission:',
+        `- Service: ${selectedService || 'Custom Inquiry'}`,
+        selectedTimeline ? `- Expected Timeline: ${selectedTimeline}` : null,
+        `- Estimated Budget: ${resolvedBudget}`,
+        projectNotes.trim()
+            ? `\nProject Context:\n${projectNotes.trim()}`
+            : '\nProject Context:\n[Please describe your project goals, current stack, or key bottlenecks here]',
+        '',
+        'Looking forward to discussing next steps!'
+    ].filter((line) => line !== null).join('\n');
+
+    const mailtoHref = links.email
+        ? `mailto:${links.email}?subject=${encodeURIComponent(`Project Commission Inquiry: ${selectedService || 'New Project'}`)}&body=${encodeURIComponent(briefPlainText)}`
+        : null;
+
+    const whatsappHref = links.phoneDigits
+        ? `https://wa.me/${links.phoneDigits}?text=${encodeURIComponent(briefPlainText)}`
+        : null;
+
+    const handleCopyBrief = async () => {
+        const ok = await copyTextToClipboard(briefPlainText);
+        if (ok) {
+            setCopiedBrief(true);
+            setTimeout(() => setCopiedBrief(false), 2500);
+        }
     };
 
-    const textPrimary = isDarkMode ? 'text-zinc-100' : 'text-zinc-900';
-    const textSecondary = isDarkMode ? 'text-zinc-400' : 'text-zinc-600';
-    const borderMuted = isDarkMode ? 'border-zinc-800/60' : 'border-zinc-200/60';
-    const bgCard = isDarkMode ? 'bg-zinc-900/40' : 'bg-white/60';
-
-    // FAQ state
-    const [openFaq, setOpenFaq] = useState<number | null>(null);
+    const canJumpToStep = (stepNum: number) => {
+        if (stepNum === 1) return true;
+        if (stepNum === 2) return Boolean(selectedService);
+        if (stepNum === 3) return Boolean(selectedService && (selectedTimeline || activeTimelines.length === 0));
+        if (stepNum === 4) return Boolean(selectedService && (selectedTimeline || activeTimelines.length === 0));
+        return false;
+    };
 
     return (
         <>
-            <main className="relative z-10 flex flex-col items-center min-h-screen px-4 pt-24 pb-16 space-y-32 max-w-6xl mx-auto">
+            <main className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-16 space-y-16 sm:space-y-24">
 
-                {/* 1. HERO & WIZARD */}
-                <section className="w-full flex flex-col items-center text-center space-y-8 mt-12">
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-full border shadow-sm backdrop-blur-md font-semibold text-sm transition-colors"
-                        style={{ borderColor: isDarkMode ? 'rgba(99,102,241,0.3)' : 'rgba(99,102,241,0.2)', backgroundColor: isDarkMode ? 'rgba(99,102,241,0.1)' : 'rgba(99,102,241,0.05)', color: isDarkMode ? '#818CF8' : '#4F46E5' }}
+                {/* ═══════════════════════ 1. COMMISSION HERO ═══════════════════════ */}
+                <section className="flex flex-col items-center text-center space-y-5 sm:space-y-6 pt-4">
+                    <Link
+                        href="/"
+                        className={`inline-flex items-center gap-1.5 text-xs font-semibold transition-colors rounded-lg px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                            isDarkMode ? 'text-zinc-400 hover:text-violet-300' : 'text-zinc-600 hover:text-violet-700'
+                        }`}
                     >
-                        <Zap size={16} className="text-amber-400" /> Available for Commission
-                    </motion.div>
+                        <ArrowLeft size={14} />
+                        <span>Back to Portfolio</span>
+                    </Link>
 
-                    <h1 className={`text-5xl md:text-7xl font-black tracking-tighter ${textPrimary}`}>
-                        Let&apos;s Build Something <span className="text-transparent bg-clip-text bg-linear-to-r from-purple-700 to-purple-500">Amazing</span>
+                    {heroBadge && (
+                        <div className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-semibold ${
+                            isDarkMode
+                                ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        }`}>
+                            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                            <span>{heroBadge}</span>
+                        </div>
+                    )}
+
+                    <h1 className={`text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.08] max-w-4xl ${textPrimary}`}>
+                        {heroTitle}
                     </h1>
-                    <p className={`text-xl md:text-2xl max-w-2xl leading-relaxed ${textSecondary}`}>
-                        Robust infrastructure, custom API development, and DevOps automation tailored for scale.
-                    </p>
 
-                    {/* INTERACTIVE WIZARD */}
-                    <div className={`w-full max-w-2xl mt-12 rounded-[2rem] border backdrop-blur-xl shadow-2xl overflow-hidden transition-colors duration-500 ${bgCard} ${borderMuted}`}>
-                        <div className="p-8 md:p-12 min-h-[350px] flex flex-col justify-center relative">
-                            <AnimatePresence mode="wait">
-                                {wizardStep === 0 && (
-                                    <motion.div
-                                        key="step0"
-                                        initial={{ opacity: 0, scale: 0.95 }}
-                                        animate={{ opacity: 1, scale: 1 }}
-                                        exit={{ opacity: 0, scale: 1.05 }}
-                                        transition={{ duration: 0.3 }}
-                                        className="flex flex-col items-center text-center space-y-8 absolute inset-0 justify-center p-8 md:p-12"
-                                    >
-                                        <div className={`p-6 rounded-3xl border shadow-inner ${isDarkMode ? 'bg-purple-500/10 border-purple-500/20 text-purple-400' : 'bg-purple-50 border-purple-200 text-purple-800'}`}>
-                                            <Terminal size={48} />
+                    {heroSubtitle && (
+                        <p className={`text-sm sm:text-base lg:text-lg max-w-2xl leading-relaxed ${textMuted}`}>
+                            {heroSubtitle}
+                        </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                        <button
+                            type="button"
+                            onClick={() => document.getElementById('brief-builder')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                            className={`inline-flex items-center gap-2 px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl text-xs sm:text-sm font-bold text-white shadow-sm cursor-pointer transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                isDarkMode ? 'bg-violet-600 hover:bg-violet-500' : 'bg-violet-700 hover:bg-violet-600'
+                            }`}
+                        >
+                            <Sparkles size={15} />
+                            <span>Start Project Brief</span>
+                        </button>
+
+                        {links.calendar ? (
+                            <a
+                                href={links.calendar}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={`inline-flex items-center gap-2 px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl text-xs sm:text-sm font-bold border transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                    isDarkMode
+                                        ? 'bg-zinc-900 border-zinc-700 text-zinc-100 hover:bg-zinc-800'
+                                        : 'bg-white border-zinc-300 text-zinc-900 hover:bg-zinc-100'
+                                }`}
+                            >
+                                <Calendar size={15} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
+                                <span>Book Discovery Call</span>
+                            </a>
+                        ) : activeServices.length > 0 ? (
+                            <button
+                                type="button"
+                                onClick={() => document.getElementById('services')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                className={`inline-flex items-center gap-2 px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl text-xs sm:text-sm font-bold border cursor-pointer transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                    isDarkMode
+                                        ? 'bg-zinc-900 border-zinc-700 text-zinc-100 hover:bg-zinc-800'
+                                        : 'bg-white border-zinc-300 text-zinc-900 hover:bg-zinc-100'
+                                }`}
+                            >
+                                <span>Explore Services</span>
+                                <ArrowRight size={15} />
+                            </button>
+                        ) : null}
+                    </div>
+                </section>
+
+                {/* ═══════════════════════ 2. SCOPED SERVICES (DB-DRIVEN) ═══════════════════════ */}
+                {activeServices.length > 0 && (
+                    <section id="services" className="scroll-mt-20 space-y-8">
+                        <div className="max-w-2xl">
+                            <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${textPrimary}`}>
+                                {heroMeta.services_title || 'Scoped Services & Deliverables'}
+                            </h2>
+                            <div className={`h-1 w-14 sm:w-16 mt-3 rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
+                            {heroMeta.services_subtitle && (
+                                <p className={`text-sm sm:text-[15px] mt-3 ${textMuted}`}>
+                                    {heroMeta.services_subtitle}
+                                </p>
+                            )}
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                            {activeServices.map((svc) => (
+                                <div
+                                    key={svc.id}
+                                    className={`p-5 sm:p-7 rounded-2xl sm:rounded-3xl border flex flex-col justify-between gap-5 transition-[border-color,box-shadow] duration-200 ${cardSurface} ${
+                                        isDarkMode ? 'hover:border-violet-500/45' : 'hover:border-violet-600/35 hover:shadow-md'
+                                    }`}
+                                >
+                                    <div className="space-y-4">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className={`p-2.5 rounded-xl border ${
+                                                isDarkMode
+                                                    ? 'bg-violet-500/10 border-violet-500/25 text-violet-300'
+                                                    : 'bg-violet-50 border-violet-200 text-violet-700'
+                                            }`}>
+                                                {svc.icon}
+                                            </div>
+                                            <span className={`inline-flex items-center gap-1.5 font-mono text-xs font-semibold px-2.5 py-1 rounded-full border ${
+                                                isDarkMode
+                                                    ? 'bg-zinc-950/70 border-zinc-800 text-zinc-300'
+                                                    : 'bg-zinc-50 border-zinc-200 text-zinc-700'
+                                            }`}>
+                                                <Clock size={12} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
+                                                {svc.turnaround}
+                                            </span>
                                         </div>
-                                        <h3 className={`text-3xl font-black ${textPrimary}`}>Ready to start a project?</h3>
-                                        <motion.button
-                                            whileHover={{ scale: 1.05 }}
-                                            whileTap={{ scale: 0.95 }}
-                                            onClick={() => setWizardStep(1)}
-                                            className={`px-10 py-5 rounded-2xl font-bold tracking-wide transition-all ${isDarkMode
-                                                ? 'bg-purple-700 text-white hover:bg-purple-600 shadow-[0_0_30px_rgba(126,34,206,0.4)]'
-                                                : 'bg-purple-800 text-white hover:bg-purple-900 shadow-xl'
-                                                }`}
-                                        >
-                                            Get a Quote
-                                        </motion.button>
-                                    </motion.div>
-                                )}
 
+                                        <div>
+                                            <h3 className={`text-lg sm:text-xl font-bold tracking-tight ${textPrimary}`}>
+                                                {svc.title}
+                                            </h3>
+                                            <p className={`text-sm leading-relaxed mt-1.5 ${textMuted}`}>
+                                                {svc.desc}
+                                            </p>
+                                        </div>
+
+                                        {svc.deliverables.length > 0 && (
+                                            <ul className={`space-y-2 text-xs sm:text-sm ${textBody}`}>
+                                                {svc.deliverables.map((item) => (
+                                                    <li key={item} className="flex items-start gap-2">
+                                                        <CheckCircle2 size={15} className={`shrink-0 mt-0.5 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`} />
+                                                        <span>{item}</span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                    </div>
+
+                                    <div className={`pt-4 border-t flex flex-col gap-3.5 ${isDarkMode ? 'border-zinc-800/70' : 'border-zinc-200/80'}`}>
+                                        {svc.tech.length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {svc.tech.map((t) => (
+                                                    <span
+                                                        key={t}
+                                                        className={`px-2 py-0.5 font-mono text-[11px] font-medium rounded-md ${
+                                                            isDarkMode ? 'bg-zinc-800/70 text-zinc-300' : 'bg-zinc-100 text-zinc-700'
+                                                        }`}
+                                                    >
+                                                        {t}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        <button
+                                            type="button"
+                                            onClick={() => handleServicePickFromCards(svc.id)}
+                                            className={`w-full py-2.5 px-4 rounded-xl border text-xs font-bold tracking-wider uppercase inline-flex items-center justify-center gap-2 transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                                isDarkMode
+                                                    ? 'bg-violet-500/10 border-violet-500/30 text-violet-300 hover:bg-violet-500/20'
+                                                    : 'bg-violet-50 border-violet-200 text-violet-800 hover:bg-violet-100'
+                                            }`}
+                                        >
+                                            <span>Select &amp; Request Quote</span>
+                                            <ArrowRight size={14} />
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                )}
+
+                {/* ═══════════════════════ 3. 4-STEP INTERACTIVE BRIEF BUILDER ═══════════════════════ */}
+                <section id="brief-builder" className="scroll-mt-20 space-y-6">
+                    <div className="text-center max-w-2xl mx-auto">
+                        <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${textPrimary}`}>
+                            {heroMeta.brief_title || 'Build Your Project Brief'}
+                        </h2>
+                        <div className={`h-1 w-14 sm:w-16 mt-3 mx-auto rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
+                        {heroMeta.brief_subtitle && (
+                            <p className={`text-sm sm:text-[15px] mt-3 ${textMuted}`}>
+                                {heroMeta.brief_subtitle}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className={`w-full max-w-3xl mx-auto rounded-2xl sm:rounded-3xl border overflow-hidden ${cardSurface}`}>
+                        {/* Step Progress Bar Header */}
+                        <div className={`p-4 sm:p-6 border-b space-y-3 ${isDarkMode ? 'border-zinc-800/80 bg-zinc-950/40' : 'border-zinc-200/80 bg-zinc-50/70'}`}>
+                            <div className="grid grid-cols-4 gap-2">
+                                {wizardStepLabels.map((s) => {
+                                    const isActive = wizardStep === s.num;
+                                    const isCompleted = wizardStep > s.num;
+                                    const clickable = canJumpToStep(s.num);
+                                    return (
+                                        <button
+                                            key={s.num}
+                                            type="button"
+                                            disabled={!clickable}
+                                            onClick={() => clickable && setWizardStep(s.num)}
+                                            className={`flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1.5 text-[11px] sm:text-xs font-bold transition-colors rounded-lg py-1 px-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                                clickable ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'
+                                            } ${
+                                                isActive
+                                                    ? (isDarkMode ? 'text-violet-300' : 'text-violet-800')
+                                                    : isCompleted
+                                                        ? (isDarkMode ? 'text-emerald-400' : 'text-emerald-700')
+                                                        : textMuted
+                                            }`}
+                                        >
+                                            <span className={`w-5 h-5 rounded-full flex items-center justify-center font-mono text-[11px] shrink-0 border ${
+                                                isActive
+                                                    ? (isDarkMode ? 'bg-violet-600 border-violet-500 text-white' : 'bg-violet-700 border-violet-700 text-white')
+                                                    : isCompleted
+                                                        ? (isDarkMode ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-emerald-100 border-emerald-300 text-emerald-800')
+                                                        : (isDarkMode ? 'border-zinc-700 text-zinc-400' : 'border-zinc-300 text-zinc-600')
+                                            }`}>
+                                                {isCompleted ? '✓' : s.num}
+                                            </span>
+                                            <span className="truncate">{s.label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <div className={`h-1.5 w-full rounded-full overflow-hidden ${isDarkMode ? 'bg-zinc-800' : 'bg-zinc-200'}`}>
+                                <div
+                                    className={`h-full rounded-full transition-[width] duration-300 ${isDarkMode ? 'bg-violet-500' : 'bg-violet-700'}`}
+                                    style={{ width: `${(wizardStep / 4) * 100}%` }}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Natural-Flow Step Body */}
+                        <div className="p-5 sm:p-8">
+                            <AnimatePresence mode="wait">
                                 {wizardStep === 1 && (
                                     <motion.div
                                         key="step1"
-                                        initial={{ opacity: 0, x: 20 }}
-                                        animate={{ opacity: 1, x: 0 }}
-                                        exit={{ opacity: 0, x: -20 }}
-                                        transition={{ duration: 0.3 }}
-                                        className="flex flex-col space-y-8 absolute inset-0 justify-center p-8 md:p-12"
+                                        initial={{ opacity: 0, y: 8 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -8 }}
+                                        transition={{ duration: 0.18 }}
+                                        className="space-y-5"
                                     >
-                                        <h3 className={`text-2xl font-black text-center ${textPrimary}`}>What do you need help with?</h3>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                            {["Backend API", "DevOps & CI/CD", "Database Optimization", "General Consultation"].map((svc) => (
-                                                <button
-                                                    key={svc}
-                                                    onClick={() => handleServiceSelect(svc)}
-                                                    className={`p-5 rounded-xl border text-center font-semibold transition-all hover:scale-[1.03] shadow-sm ${isDarkMode
-                                                        ? 'bg-zinc-800/60 border-zinc-700 text-zinc-300 hover:border-purple-500/50 hover:text-purple-300 hover:bg-zinc-800'
-                                                        : 'bg-white border-zinc-200 text-zinc-700 hover:border-purple-700 hover:text-purple-800 hover:bg-purple-50/40'
-                                                        }`}
-                                                >
-                                                    {svc}
-                                                </button>
-                                            ))}
+                                        <div>
+                                            <h3 className={`text-lg sm:text-xl font-bold ${textPrimary}`}>
+                                                What do you need help building?
+                                            </h3>
+                                            <p className={`text-xs sm:text-sm mt-1 ${textMuted}`}>
+                                                Select the primary focus of your project.
+                                            </p>
                                         </div>
-                                        <button onClick={() => setWizardStep(0)} className={`text-sm font-medium mx-auto transition-colors ${textSecondary} hover:text-purple-700`}>Cancel</button>
+
+                                        {activeServices.length > 0 ? (
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                {activeServices.map((svc) => {
+                                                    const isSelected = selectedService === svc.id;
+                                                    return (
+                                                        <button
+                                                            key={svc.id}
+                                                            type="button"
+                                                            aria-pressed={isSelected}
+                                                            onClick={() => {
+                                                                setSelectedService(svc.id);
+                                                                setWizardStep(activeTimelines.length > 0 ? 2 : 3);
+                                                            }}
+                                                            className={`p-4 rounded-xl border text-left transition-colors cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                                                isSelected
+                                                                    ? (isDarkMode ? 'bg-violet-500/15 border-violet-500/50 text-zinc-50' : 'bg-violet-50 border-violet-600 text-zinc-900')
+                                                                    : (isDarkMode ? 'bg-zinc-950/60 border-zinc-800 text-zinc-200 hover:border-violet-500/45' : 'bg-zinc-50/70 border-zinc-200 text-zinc-800 hover:border-violet-600/45')
+                                                            }`}
+                                                        >
+                                                            <div className="flex items-center gap-2.5 font-bold text-sm">
+                                                                <span className={isDarkMode ? 'text-violet-400' : 'text-violet-700'}>{svc.icon}</span>
+                                                                <span>{svc.title}</span>
+                                                            </div>
+                                                            <p className={`text-xs mt-1.5 leading-relaxed ${textMuted}`}>
+                                                                {svc.turnaround}
+                                                            </p>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-3">
+                                                <input
+                                                    type="text"
+                                                    value={selectedService}
+                                                    onChange={(e) => setSelectedService(e.target.value)}
+                                                    placeholder="e.g., Backend API, Database Optimization, DevOps..."
+                                                    className={`w-full p-3.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40 ${
+                                                        isDarkMode
+                                                            ? 'bg-zinc-950/70 border-zinc-800 text-zinc-100 placeholder-zinc-500'
+                                                            : 'bg-zinc-50/70 border-zinc-200 text-zinc-900 placeholder-zinc-400'
+                                                    }`}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    disabled={!selectedService.trim()}
+                                                    onClick={() => setWizardStep(activeTimelines.length > 0 ? 2 : 3)}
+                                                    className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white cursor-pointer disabled:opacity-50 ${
+                                                        isDarkMode ? 'bg-violet-600 hover:bg-violet-500' : 'bg-violet-700 hover:bg-violet-600'
+                                                    }`}
+                                                >
+                                                    <span>Continue</span>
+                                                    <ArrowRight size={14} />
+                                                </button>
+                                            </div>
+                                        )}
                                     </motion.div>
                                 )}
 
                                 {wizardStep === 2 && (
                                     <motion.div
                                         key="step2"
-                                        initial={{ opacity: 0, x: 20 }}
-                                        animate={{ opacity: 1, x: 0 }}
-                                        exit={{ opacity: 0, x: -20 }}
-                                        transition={{ duration: 0.3 }}
-                                        className="flex flex-col space-y-8 absolute inset-0 justify-center p-8 md:p-12"
+                                        initial={{ opacity: 0, y: 8 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -8 }}
+                                        transition={{ duration: 0.18 }}
+                                        className="space-y-5"
                                     >
-                                        <h3 className={`text-2xl font-black text-center ${textPrimary}`}>What is your timeline?</h3>
-                                        <div className="flex flex-col gap-4">
-                                            {["ASAP (Urgent)", "1-2 Months", "Flexible"].map((time) => (
-                                                <button
-                                                    key={time}
-                                                    onClick={() => handleTimelineSelect(time)}
-                                                    className={`p-5 rounded-xl border text-center font-semibold transition-all hover:scale-[1.02] shadow-sm ${isDarkMode
-                                                        ? 'bg-zinc-800/60 border-zinc-700 text-zinc-300 hover:border-purple-500/50 hover:text-purple-300 hover:bg-zinc-800'
-                                                        : 'bg-white border-zinc-200 text-zinc-700 hover:border-purple-700 hover:text-purple-800 hover:bg-purple-50/40'
-                                                        }`}
-                                                >
-                                                    {time}
-                                                </button>
-                                            ))}
+                                        <div>
+                                            <p className={`font-mono text-xs font-semibold ${isDarkMode ? 'text-violet-400' : 'text-violet-700'}`}>
+                                                Selected: {selectedService}
+                                            </p>
+                                            <h3 className={`text-lg sm:text-xl font-bold mt-1 ${textPrimary}`}>
+                                                What is your target timeline?
+                                            </h3>
                                         </div>
-                                        <button onClick={() => setWizardStep(1)} className={`text-sm font-medium mx-auto transition-colors ${textSecondary} hover:text-purple-700`}>Back</button>
+
+                                        <div className="flex flex-col gap-3">
+                                            {activeTimelines.map((t) => {
+                                                const isSelected = selectedTimeline === t.label;
+                                                return (
+                                                    <button
+                                                        key={t.label}
+                                                        type="button"
+                                                        aria-pressed={isSelected}
+                                                        onClick={() => {
+                                                            setSelectedTimeline(t.label);
+                                                            setWizardStep(3);
+                                                        }}
+                                                        className={`p-4 rounded-xl border text-left transition-colors cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                                            isSelected
+                                                                ? (isDarkMode ? 'bg-violet-500/15 border-violet-500/50 text-zinc-50' : 'bg-violet-50 border-violet-600 text-zinc-900')
+                                                                : (isDarkMode ? 'bg-zinc-950/60 border-zinc-800 text-zinc-200 hover:border-violet-500/45' : 'bg-zinc-50/70 border-zinc-200 text-zinc-800 hover:border-violet-600/45')
+                                                        }`}
+                                                    >
+                                                        <p className="font-bold text-sm">{t.label}</p>
+                                                        {t.hint && <p className={`text-xs mt-0.5 ${textMuted}`}>{t.hint}</p>}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setWizardStep(1)}
+                                            className={`inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded ${textMuted} hover:underline`}
+                                        >
+                                            <ArrowLeft size={13} /> Back to Service
+                                        </button>
                                     </motion.div>
                                 )}
 
                                 {wizardStep === 3 && (
                                     <motion.div
                                         key="step3"
-                                        initial={{ opacity: 0, scale: 0.95 }}
-                                        animate={{ opacity: 1, scale: 1 }}
-                                        transition={{ duration: 0.3 }}
-                                        className="flex flex-col items-center text-center space-y-8 absolute inset-0 justify-center p-8 md:p-12"
+                                        initial={{ opacity: 0, y: 8 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -8 }}
+                                        transition={{ duration: 0.18 }}
+                                        className="space-y-5"
                                     >
-                                        <div className={`p-5 rounded-full shadow-inner ${isDarkMode ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-emerald-100 text-emerald-600 border border-emerald-200'}`}>
-                                            <CheckCircle2 size={48} />
-                                        </div>
                                         <div>
-                                            <h3 className={`text-3xl font-black ${textPrimary}`}>Great! Let&apos;s discuss details.</h3>
-                                            <p className={`mt-3 font-medium ${textSecondary}`}>I&apos;ve drafted an email based on your selections.</p>
+                                            <h3 className={`text-lg sm:text-xl font-bold ${textPrimary}`}>
+                                                Estimated Budget &amp; Project Context
+                                            </h3>
+                                            <p className={`text-xs sm:text-sm mt-1 ${textMuted}`}>
+                                                Optional details help me reply with a realistic estimate faster.
+                                            </p>
                                         </div>
 
-                                        <motion.a
-                                            whileHover={{ scale: 1.05 }}
-                                            whileTap={{ scale: 0.95 }}
-                                            href={generateMailto()}
-                                            className={`inline-flex items-center gap-3 px-10 py-5 rounded-2xl font-bold tracking-wide transition-all ${isDarkMode
-                                                ? 'bg-purple-700 text-white hover:bg-purple-600 shadow-[0_0_30px_rgba(126,34,206,0.4)]'
-                                                : 'bg-purple-800 text-white hover:bg-purple-900 shadow-xl'
+                                        {activeBudgetTiers.length > 0 && (
+                                            <div className="space-y-2">
+                                                <span className={`block text-xs font-bold uppercase tracking-wider ${textMuted}`}>
+                                                    Budget Range
+                                                </span>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {activeBudgetTiers.map((tier) => {
+                                                        const isSelected = resolvedBudget === tier;
+                                                        return (
+                                                            <button
+                                                                key={tier}
+                                                                type="button"
+                                                                aria-pressed={isSelected}
+                                                                onClick={() => setSelectedBudget(tier)}
+                                                                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                                                    isSelected
+                                                                        ? (isDarkMode ? 'bg-violet-600/20 border-violet-500 text-violet-200' : 'bg-violet-700 border-violet-700 text-white')
+                                                                        : (isDarkMode ? 'bg-zinc-950/60 border-zinc-800 text-zinc-300 hover:border-zinc-700' : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-300')
+                                                                }`}
+                                                            >
+                                                                {tier}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        <div className="space-y-2">
+                                            <label htmlFor="commission-project-notes" className={`block text-xs font-bold uppercase tracking-wider ${textMuted}`}>
+                                                Brief Description (Optional)
+                                            </label>
+                                            <textarea
+                                                id="commission-project-notes"
+                                                rows={3}
+                                                maxLength={1000}
+                                                value={projectNotes}
+                                                onChange={(e) => setProjectNotes(e.target.value)}
+                                                placeholder="Briefly describe your product, current stack, or main technical bottleneck..."
+                                                className={`w-full p-3.5 rounded-xl border text-sm leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-violet-500/40 ${
+                                                    isDarkMode
+                                                        ? 'bg-zinc-950/70 border-zinc-800 text-zinc-100 placeholder-zinc-500 focus:border-violet-500'
+                                                        : 'bg-zinc-50/70 border-zinc-200 text-zinc-900 placeholder-zinc-400 focus:border-violet-600'
                                                 }`}
-                                        >
-                                            <Mail size={20} /> Open Email Client
-                                        </motion.a>
-                                        <button onClick={() => setWizardStep(0)} className={`text-sm font-medium mx-auto transition-colors ${textSecondary} hover:text-purple-700`}>Start Over</button>
+                                            />
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => setWizardStep(activeTimelines.length > 0 ? 2 : 1)}
+                                                className={`inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded ${textMuted} hover:underline`}
+                                            >
+                                                <ArrowLeft size={13} /> Back
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setWizardStep(4)}
+                                                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white cursor-pointer transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                                    isDarkMode ? 'bg-violet-600 hover:bg-violet-500' : 'bg-violet-700 hover:bg-violet-600'
+                                                }`}
+                                            >
+                                                <span>Review Brief</span>
+                                                <ArrowRight size={15} />
+                                            </button>
+                                        </div>
+                                    </motion.div>
+                                )}
+
+                                {wizardStep === 4 && (
+                                    <motion.div
+                                        key="step4"
+                                        initial={{ opacity: 0, y: 8 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -8 }}
+                                        transition={{ duration: 0.18 }}
+                                        className="space-y-5"
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <div className={`p-2.5 rounded-xl border ${isDarkMode ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>
+                                                <CheckCircle2 size={20} />
+                                            </div>
+                                            <div>
+                                                <h3 className={`text-lg sm:text-xl font-bold ${textPrimary}`}>
+                                                    Your Project Brief Is Ready
+                                                </h3>
+                                                <p className={`text-xs sm:text-sm ${textMuted}`}>
+                                                    Send directly via your preferred channel.
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        {/* Live Formatted Brief Preview */}
+                                        <pre className={`p-4 rounded-xl border font-mono text-xs leading-relaxed whitespace-pre-wrap overflow-x-auto ${
+                                            isDarkMode
+                                                ? 'bg-zinc-950/80 border-zinc-800 text-zinc-300'
+                                                : 'bg-zinc-50 border-zinc-200 text-zinc-800'
+                                        }`}>
+                                            {briefPlainText}
+                                        </pre>
+
+                                        {/* Multi-Channel Send Actions */}
+                                        <div className="flex flex-wrap gap-2.5">
+                                            {mailtoHref && (
+                                                <a
+                                                    href={mailtoHref}
+                                                    className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white shadow-sm transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                                        isDarkMode ? 'bg-violet-600 hover:bg-violet-500' : 'bg-violet-700 hover:bg-violet-600'
+                                                    }`}
+                                                >
+                                                    <Mail size={15} />
+                                                    <span>Open in Email</span>
+                                                </a>
+                                            )}
+
+                                            <button
+                                                type="button"
+                                                onClick={handleCopyBrief}
+                                                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                                    isDarkMode
+                                                        ? 'bg-zinc-900 border-zinc-700 text-zinc-100 hover:bg-zinc-800'
+                                                        : 'bg-white border-zinc-300 text-zinc-900 hover:bg-zinc-100'
+                                                }`}
+                                            >
+                                                {copiedBrief ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
+                                                <span>{copiedBrief ? 'Brief Copied!' : 'Copy Brief'}</span>
+                                            </button>
+
+                                            {whatsappHref && (
+                                                <a
+                                                    href={whatsappHref}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                                        isDarkMode
+                                                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
+                                                            : 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                                                    }`}
+                                                >
+                                                    <Phone size={15} />
+                                                    <span>Send via WhatsApp</span>
+                                                </a>
+                                            )}
+
+                                            {links.calendar && (
+                                                <a
+                                                    href={links.calendar}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                                        isDarkMode
+                                                            ? 'bg-violet-500/10 border-violet-500/30 text-violet-300 hover:bg-violet-500/20'
+                                                            : 'bg-violet-50 border-violet-200 text-violet-800 hover:bg-violet-100'
+                                                    }`}
+                                                >
+                                                    <Calendar size={15} />
+                                                    <span>Book Discovery Call</span>
+                                                </a>
+                                            )}
+                                        </div>
+
+                                        <div className="flex items-center justify-between pt-2 text-xs font-semibold">
+                                            <button
+                                                type="button"
+                                                onClick={() => setWizardStep(3)}
+                                                className={`inline-flex items-center gap-1.5 cursor-pointer hover:underline ${textMuted}`}
+                                            >
+                                                <ArrowLeft size={13} /> Edit Details
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={handleResetWizard}
+                                                className={`cursor-pointer hover:underline ${textMuted}`}
+                                            >
+                                                Start Over
+                                            </button>
+                                        </div>
                                     </motion.div>
                                 )}
                             </AnimatePresence>
@@ -220,105 +796,212 @@ export default function CommissionClient() {
                     </div>
                 </section>
 
-                {/* 2. SERVICES BENTO BOX */}
-                <section className="w-full">
-                    <div className="text-center mb-16">
-                        <h2 className={`text-4xl md:text-5xl font-black tracking-tight ${textPrimary}`}>My Expertise</h2>
-                        <div className={`h-1 w-20 mt-6 mx-auto rounded-full ${isDarkMode ? 'bg-purple-500/60' : 'bg-purple-700/40'}`} />
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        {services.map((svc, idx) => (
-                            <motion.div
-                                key={idx}
-                                whileHover={{ y: -8 }}
-                                className={`p-8 md:p-10 rounded-[2.5rem] border backdrop-blur-md flex flex-col gap-6 group transition-colors duration-500 ${isDarkMode
-                                    ? 'bg-zinc-900/40 border-zinc-800/60 hover:border-purple-500/40 hover:shadow-2xl hover:shadow-purple-500/10'
-                                    : 'bg-white/75 border-zinc-200/80 hover:border-purple-700/40 hover:bg-white hover:shadow-2xl'
-                                    }`}
-                            >
-                                <div className={`p-5 rounded-2xl border w-fit transition-colors duration-500 ${isDarkMode
-                                    ? 'bg-zinc-800/50 border-zinc-700 text-purple-400 group-hover:bg-purple-500/20 group-hover:border-purple-500/40 group-hover:text-purple-300'
-                                    : 'bg-zinc-100 border-zinc-200 text-purple-800 group-hover:bg-purple-50 group-hover:border-purple-200 group-hover:text-purple-900'
-                                    }`}>
-                                    {svc.icon}
-                                </div>
-                                <div className="flex-1">
-                                    <h3 className={`text-2xl font-black mb-3 ${textPrimary}`}>{svc.title}</h3>
-                                    <p className={`text-base font-medium leading-relaxed ${textSecondary}`}>{svc.desc}</p>
-                                </div>
-                                <div className="mt-auto pt-6 border-t flex flex-wrap gap-2" style={{ borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }}>
-                                    {svc.tech.map(t => (
-                                        <span key={t} className={`text-[11px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-lg border ${isDarkMode ? 'bg-zinc-800/50 border-zinc-700 text-zinc-300' : 'bg-zinc-50 border-zinc-200 text-zinc-600'
-                                            }`}>
-                                            {t}
-                                        </span>
-                                    ))}
-                                </div>
-                            </motion.div>
-                        ))}
-                    </div>
-                </section>
+                {/* ═══════════════════════ 4. ENGAGEMENT PROCESS (DB-DRIVEN) ═══════════════════════ */}
+                {activeProcessSteps.length > 0 && (
+                    <section className="space-y-8">
+                        <div className="max-w-2xl">
+                            <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${textPrimary}`}>
+                                {heroMeta.process_title || 'How We Work Together'}
+                            </h2>
+                            <div className={`h-1 w-14 sm:w-16 mt-3 rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
+                        </div>
 
-                {/* 3. FAQ SECTION */}
-                <section className="w-full max-w-3xl">
-                    <div className="text-center mb-16">
-                        <h2 className={`text-4xl md:text-5xl font-black tracking-tight ${textPrimary}`}>Frequently Asked Questions</h2>
-                        <div className={`h-1 w-20 mt-6 mx-auto rounded-full ${isDarkMode ? 'bg-purple-500/60' : 'bg-purple-700/40'}`} />
-                    </div>
-                    <div className="flex flex-col gap-4">
-                        {faqs.map((faq, idx) => (
-                            <div
-                                key={idx}
-                                className={`border rounded-[1.5rem] overflow-hidden backdrop-blur-md transition-colors duration-300 shadow-sm ${isDarkMode ? 'bg-zinc-900/40 border-zinc-800/60 hover:bg-zinc-900/60' : 'bg-white/60 border-zinc-200/60 hover:bg-white'
-                                    }`}
-                            >
-                                <button
-                                    onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
-                                    className="w-full p-6 md:p-8 flex items-center justify-between gap-6 text-left"
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            {activeProcessSteps.map((item) => (
+                                <div
+                                    key={item.step + item.title}
+                                    className={`p-5 rounded-2xl border space-y-2.5 ${cardSurface}`}
                                 >
-                                    <span className={`font-bold text-lg md:text-xl ${textPrimary}`}>{faq.question}</span>
-                                    <motion.div
-                                        animate={{ rotate: openFaq === idx ? 180 : 0 }}
-                                        transition={{ duration: 0.3, type: "spring" }}
-                                        className={`shrink-0 p-2 rounded-full border ${isDarkMode ? 'bg-zinc-800 border-zinc-700 text-zinc-400' : 'bg-zinc-50 border-zinc-200 text-zinc-600'}`}
-                                    >
-                                        <ChevronDown size={20} />
-                                    </motion.div>
-                                </button>
-                                <AnimatePresence>
-                                    {openFaq === idx && (
-                                        <motion.div
-                                            initial={{ height: 0, opacity: 0 }}
-                                            animate={{ height: 'auto', opacity: 1 }}
-                                            exit={{ height: 0, opacity: 0 }}
-                                            transition={{ duration: 0.4, ease: [0.04, 0.62, 0.23, 0.98] }}
-                                        >
-                                            <div className={`px-6 md:px-8 pb-8 pt-0 text-base md:text-lg leading-relaxed font-medium ${textSecondary}`}>
-                                                {faq.answer}
-                                            </div>
-                                        </motion.div>
+                                    <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded-md ${
+                                        isDarkMode ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-50 text-violet-800'
+                                    }`}>
+                                        {item.step}
+                                    </span>
+                                    <h3 className={`text-base font-bold ${textPrimary}`}>
+                                        {item.title}
+                                    </h3>
+                                    {item.desc && (
+                                        <p className={`text-xs sm:text-sm leading-relaxed ${textMuted}`}>
+                                            {item.desc}
+                                        </p>
                                     )}
-                                </AnimatePresence>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                )}
+
+                {/* ═══════════════════════ 5. SELECTED PROOF OF WORK ═══════════════════════ */}
+                {featuredProjects.length > 0 && (
+                    <section className="space-y-8">
+                        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                            <div>
+                                <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${textPrimary}`}>
+                                    {heroMeta.work_title || 'Selected Backend Work'}
+                                </h2>
+                                <div className={`h-1 w-14 sm:w-16 mt-3 rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
                             </div>
-                        ))}
-                    </div>
-                </section>
+                            <Link
+                                href="/#project"
+                                className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded ${
+                                    isDarkMode ? 'text-violet-400' : 'text-violet-700'
+                                }`}
+                            >
+                                <span>View All Case Studies</span>
+                                <ArrowUpRight size={15} />
+                            </Link>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+                            {featuredProjects.map((project) => {
+                                const summary = project.summary || (project.details !== 'No Description' ? project.details : null);
+                                return (
+                                    <div
+                                        key={project.id}
+                                        className={`p-5 sm:p-6 rounded-2xl border flex flex-col justify-between gap-4 ${cardSurface}`}
+                                    >
+                                        <div className="space-y-2.5">
+                                            <span className={`inline-block font-mono text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
+                                                isDarkMode ? 'bg-violet-500/10 border-violet-500/25 text-violet-300' : 'bg-violet-50 border-violet-200 text-violet-800'
+                                            }`}>
+                                                {project.company}
+                                            </span>
+                                            <h3 className={`text-lg font-bold tracking-tight leading-snug ${textPrimary}`}>
+                                                {project.name}
+                                            </h3>
+                                            {summary && (
+                                                <p className={`text-sm leading-relaxed line-clamp-2 ${textMuted}`}>
+                                                    {summary}
+                                                </p>
+                                            )}
+                                            {project.metrics && (
+                                                <div className={`inline-flex items-start gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold ${
+                                                    isDarkMode
+                                                        ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                                                        : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                                }`}>
+                                                    <TrendingUp size={12} className="shrink-0 mt-0.5" />
+                                                    <span className="line-clamp-2">{project.metrics}</span>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className="flex flex-wrap gap-1.5 pt-3 border-t border-zinc-200/70 dark:border-zinc-800/70">
+                                            {project.tech.filter((t) => t !== 'No Skill Added').slice(0, 4).map((t) => (
+                                                <span
+                                                    key={t}
+                                                    className={`px-2 py-0.5 font-mono text-[11px] font-medium rounded-md ${
+                                                        isDarkMode ? 'bg-zinc-800/70 text-zinc-300' : 'bg-zinc-100 text-zinc-700'
+                                                    }`}
+                                                >
+                                                    {t}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
+                )}
+
+                {/* ═══════════════════════ 6. BUYER FAQ ACCORDION (DB-DRIVEN) ═══════════════════════ */}
+                {activeFaqs.length > 0 && (
+                    <section className="max-w-3xl mx-auto space-y-8">
+                        <div className="text-center">
+                            <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${textPrimary}`}>
+                                {heroMeta.faq_title || 'Frequently Asked Questions'}
+                            </h2>
+                            <div className={`h-1 w-14 sm:w-16 mt-3 mx-auto rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
+                        </div>
+
+                        <div className="flex flex-col gap-3">
+                            {activeFaqs.map((faq, idx) => {
+                                const isOpen = openFaq === idx;
+                                return (
+                                    <div
+                                        key={faq.id || faq.question}
+                                        className={`border rounded-2xl overflow-hidden transition-colors ${cardSurface}`}
+                                    >
+                                        <button
+                                            type="button"
+                                            aria-expanded={isOpen}
+                                            onClick={() => setOpenFaq(isOpen ? null : idx)}
+                                            className="w-full p-5 sm:p-6 flex items-center justify-between gap-4 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                                        >
+                                            <span className={`font-bold text-sm sm:text-base ${textPrimary}`}>
+                                                {faq.question}
+                                            </span>
+                                            <motion.span
+                                                animate={{ rotate: isOpen ? 180 : 0 }}
+                                                transition={{ duration: 0.2 }}
+                                                className={`shrink-0 p-1.5 rounded-lg border ${
+                                                    isDarkMode ? 'bg-zinc-800 border-zinc-700 text-zinc-400' : 'bg-zinc-50 border-zinc-200 text-zinc-600'
+                                                }`}
+                                            >
+                                                <ChevronDown size={16} />
+                                            </motion.span>
+                                        </button>
+                                        <AnimatePresence initial={false}>
+                                            {isOpen && (
+                                                <motion.div
+                                                    initial={{ height: 0, opacity: 0 }}
+                                                    animate={{ height: 'auto', opacity: 1 }}
+                                                    exit={{ height: 0, opacity: 0 }}
+                                                    transition={{ duration: 0.22, ease: 'easeOut' }}
+                                                    className="overflow-hidden"
+                                                >
+                                                    <div className={`px-5 sm:px-6 pb-5 sm:pb-6 pt-0 text-sm leading-relaxed ${textMuted}`}>
+                                                        {faq.answer}
+                                                    </div>
+                                                </motion.div>
+                                            )}
+                                        </AnimatePresence>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
+                )}
             </main>
 
             {/* ═══════════════════════ FOOTER ═══════════════════════ */}
-            <footer className={`w-full py-12 px-4 border-t ${isDarkMode ? 'border-zinc-900/50' : 'border-zinc-200/60'} relative z-10`}>
-                <div className="max-w-6xl mx-auto flex flex-col items-center gap-6">
-                    <motion.button
-                        whileHover={{ y: -5, scale: 1.1 }}
-                        whileTap={{ scale: 0.9 }}
+            <footer className={`w-full py-10 px-4 border-t relative z-10 ${isDarkMode ? 'border-zinc-900/60' : 'border-zinc-200/80'}`}>
+                <div className="max-w-6xl mx-auto flex flex-col items-center gap-5">
+                    <button
+                        type="button"
                         onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-                        className={`p-4 rounded-2xl border shadow-md transition-colors ${isDarkMode ? 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800' : 'bg-white border-zinc-200 text-zinc-600 hover:text-zinc-800 hover:border-zinc-300 hover:bg-zinc-50'}`}
+                        className={`p-3.5 rounded-xl border shadow-xs transition-colors cursor-pointer active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                            isDarkMode
+                                ? 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-700'
+                                : 'bg-white border-zinc-200 text-zinc-600 hover:text-zinc-900 hover:border-zinc-300'
+                        }`}
                         aria-label="Scroll to top"
                     >
-                        <ChevronUp size={20} />
-                    </motion.button>
-                    <div className={`flex flex-col items-center gap-2 text-xs font-bold tracking-widest ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                        <span>© {new Date().getFullYear()} — All Rights Reserved</span>
+                        <ChevronUp size={18} />
+                    </button>
+
+                    <div className={`flex flex-wrap items-center justify-center gap-4 text-xs font-semibold ${textMuted}`}>
+                        <Link href="/" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
+                            Portfolio
+                        </Link>
+                        <a href="/resume" target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
+                            Resume (PDF)
+                        </a>
+                        {links.github && (
+                            <a href={links.github} target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
+                                GitHub
+                            </a>
+                        )}
+                        {links.linkedin && (
+                            <a href={links.linkedin} target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
+                                LinkedIn
+                            </a>
+                        )}
+                    </div>
+
+                    <div className={`text-xs font-bold tracking-widest ${textMuted}`}>
+                        <span>© {new Date().getFullYear()} {fullName} — All Rights Reserved</span>
                     </div>
                 </div>
             </footer>
