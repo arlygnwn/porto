@@ -8,8 +8,17 @@ export function parseDescriptionLines(text: unknown): { leadIn: string | null; b
     if (typeof text !== 'string') return { leadIn: null, bullets: [] };
     const rawLines = text
         .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean);
+        .flatMap((line) => {
+            const trimmed = line.trim();
+            if (!trimmed) return [];
+            if ((trimmed.match(/[•●▪◦‣]/g)?.length ?? 0) >= 2) {
+                return trimmed
+                    .split(/(?=[•●▪◦‣])/)
+                    .map((part) => part.trim())
+                    .filter(Boolean);
+            }
+            return [trimmed];
+        });
 
     if (rawLines.length === 0) return { leadIn: null, bullets: [] };
 

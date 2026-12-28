@@ -179,7 +179,7 @@ export default function Profile({
 
                         {profileDescription && (
                             <div className={`pt-4 sm:pt-5 border-t ${isDarkMode ? 'border-zinc-800/70' : 'border-zinc-200/80'}`}>
-                                <p className={`text-sm sm:text-[15px] leading-relaxed whitespace-pre-line text-left max-w-prose ${isDarkMode ? 'text-zinc-300' : 'text-zinc-700'}`}>
+                                <p className={`text-sm sm:text-[15px] leading-relaxed whitespace-pre-line text-justify ${isDarkMode ? 'text-zinc-300' : 'text-zinc-700'}`}>
                                     {profileDescription}
                                 </p>
                             </div>
@@ -221,9 +221,9 @@ export default function Profile({
                                     {engineeringPrinciples.map((principle) => (
                                         <li key={principle.id || principle.title} className="flex items-start gap-2.5">
                                             {renderPrincipleIcon(principle.icon_key, `shrink-0 mt-0.5 ${isDarkMode ? 'text-violet-400' : 'text-violet-700'}`)}
-                                            <div className="text-xs leading-snug">
+                                            <div className="flex-1 text-xs leading-snug">
                                                 <p className={`font-bold ${isDarkMode ? 'text-zinc-100' : 'text-zinc-900'}`}>{principle.title}</p>
-                                                <p className={textMuted}>{principle.description}</p>
+                                                <p className={`text-justify ${textMuted}`}>{principle.description}</p>
                                             </div>
                                         </li>
                                     ))}

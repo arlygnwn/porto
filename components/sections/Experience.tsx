@@ -87,7 +87,7 @@ export default function Experience({
                             const parsedDesc = parseDescriptionLines(exp.description);
                             const explicitAchievements: string[] = Array.isArray(exp.achievements) ? exp.achievements : [];
                             const hasExplicitAchievements = explicitAchievements.length > 0;
-                            const inferredBullets = !hasExplicitAchievements && parsedDesc.bullets.length > 1 ? parsedDesc.bullets : [];
+                            const inferredBullets = parsedDesc.bullets.length > 1 ? parsedDesc.bullets : [];
                             const isLongPlainDesc = !inferredBullets.length && Boolean(exp.description && exp.description.length > 320);
                             const isExpanded = Boolean(expandedIds[itemKey]);
 

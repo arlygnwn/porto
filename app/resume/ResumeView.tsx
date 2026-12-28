@@ -45,17 +45,50 @@ function GithubIcon({ size = 12, className = "" }: { size?: number; className?: 
     );
 }
 
+function ExperienceDescription({ description, textClassName }: { description: unknown; textClassName: string }) {
+    if (typeof description !== 'string' || !description.trim()) return null;
+
+    const { leadIn, bullets } = parseDescriptionLines(description);
+    if (bullets.length === 0 && !leadIn) return null;
+
+    const hasExplicitBullet = /^(?:[•●▪◦‣]|[-*]\s)/.test(description.trim()) || /[•●▪◦‣]/.test(description);
+    const renderAsList = bullets.length > 1 || Boolean(leadIn) || hasExplicitBullet;
+
+    if (!renderAsList) {
+        return (
+            <p className={`leading-relaxed text-justify ${textClassName}`}>
+                {bullets[0]}
+            </p>
+        );
+    }
+
+    return (
+        <div className={`leading-relaxed text-justify ${textClassName}`}>
+            {leadIn && <p className="mb-1">{leadIn}</p>}
+            {bullets.length > 0 && (
+                <ul className="list-disc list-outside pl-4 space-y-0.5">
+                    {bullets.map((item, idx) => (
+                        <li key={idx} className="leading-relaxed">
+                            {item}
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+}
+
 function ProjectDescription({ details, textClassName }: { details: unknown; textClassName: string }) {
     const { leadIn, bullets } = parseDescriptionLines(details);
 
     if (bullets.length === 0 && !leadIn) return null;
 
     if (bullets.length === 1 && !leadIn && bullets[0] === "No Description") {
-        return <p className={`mt-1 leading-relaxed text-left ${textClassName}`}>{bullets[0]}</p>;
+        return <p className={`mt-1 leading-relaxed text-justify ${textClassName}`}>{bullets[0]}</p>;
     }
 
     return (
-        <div className={`mt-1 leading-relaxed text-left ${textClassName}`}>
+        <div className={`mt-1 leading-relaxed text-justify ${textClassName}`}>
             {leadIn && <p className="mb-1">{leadIn}</p>}
             {bullets.length > 0 && (
                 <ul className="list-disc list-outside pl-4 space-y-0.5">
@@ -406,7 +439,7 @@ export default function ResumeView({
                                         </h2>
                                     </div>
                                     <div className="md:col-span-8">
-                                        <p className="text-xs sm:text-[13px] text-zinc-700 leading-relaxed text-left">
+                                        <p className="text-xs sm:text-[13px] text-zinc-700 leading-relaxed text-justify">
                                             {executiveSummary}
                                         </p>
                                     </div>
@@ -482,9 +515,10 @@ export default function ResumeView({
                                                 <div className="text-xs font-semibold text-zinc-600">
                                                     {exp.company}
                                                 </div>
-                                                <p className="mt-1.5 text-xs text-zinc-700 leading-relaxed text-left">
-                                                    {exp.description}
-                                                </p>
+                                                <ExperienceDescription
+                                                    description={exp.description}
+                                                    textClassName="mt-1.5 text-xs text-zinc-700"
+                                                />
 
                                                 {/* Key Quantifiable Achievements */}
                                                 {exp.achievements && exp.achievements.length > 0 && (
@@ -492,7 +526,7 @@ export default function ResumeView({
                                                         <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-800 block mb-1">
                                                             Key Accomplishments:
                                                         </span>
-                                                        <ul className="list-disc list-inside space-y-1 text-xs text-zinc-700 text-left">
+                                                        <ul className="list-disc list-inside space-y-1 text-xs text-zinc-700 text-justify">
                                                             {exp.achievements.map((item: string, i: number) => (
                                                                 <li key={i} className="leading-relaxed">
                                                                     <span>{item}</span>
@@ -530,7 +564,7 @@ export default function ResumeView({
 
                                                 {/* Measurable Business & Engineering Impact */}
                                                 {proj.metrics && (
-                                                    <div className="mt-1 text-xs text-emerald-900 font-semibold bg-emerald-50/80 px-2 py-0.5 rounded border border-emerald-200/60 print:bg-transparent print:border-none print:p-0">
+                                                    <div className="mt-1 text-xs text-emerald-900 font-semibold text-justify bg-emerald-50/80 px-2 py-0.5 rounded border border-emerald-200/60 print:bg-transparent print:border-none print:p-0">
                                                         <span>Impact: </span>
                                                         <span>{proj.metrics}</span>
                                                     </div>
@@ -629,7 +663,7 @@ export default function ResumeView({
                                             <span className="font-semibold text-zinc-900">Availability: </span>
                                             <span>{profile.availability || profile.notice_period || "Open to Full-Time Backend Roles"}</span>
                                         </div>
-                                        <div className="text-left">
+                                        <div className="text-justify">
                                             <span className="font-semibold text-zinc-900">References: </span>
                                             <span>Professional references available upon request. Only select public code repositories are available on GitHub (not all project source code is publicly available due to client/NDA restrictions).</span>
                                         </div>
@@ -679,7 +713,7 @@ export default function ResumeView({
                                 <h2 className="text-xs font-bold tracking-wider text-zinc-900 uppercase border-b border-zinc-200 pb-1 mb-2">
                                     Professional Summary
                                 </h2>
-                                <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed text-left">
+                                <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed text-justify">
                                     {executiveSummary}
                                 </p>
                             </section>
@@ -730,11 +764,12 @@ export default function ResumeView({
                                                 </div>
                                                 <span className="text-xs font-mono text-zinc-500">{exp.period}</span>
                                             </div>
-                                            <p className="text-xs sm:text-sm text-zinc-700 mt-1 leading-relaxed text-left">
-                                                {exp.description}
-                                            </p>
+                                            <ExperienceDescription
+                                                description={exp.description}
+                                                textClassName="text-xs sm:text-sm text-zinc-700 mt-1"
+                                            />
                                             {exp.achievements && exp.achievements.length > 0 && (
-                                                <ul className="list-disc list-inside mt-1.5 text-xs text-zinc-700 space-y-0.5 text-left">
+                                                <ul className="list-disc list-inside mt-1.5 text-xs text-zinc-700 space-y-0.5 text-justify">
                                                     {exp.achievements.map((item: string, i: number) => (
                                                         <li key={i}>{item}</li>
                                                     ))}
@@ -759,7 +794,7 @@ export default function ResumeView({
                                             </div>
                                             <ProjectDescription details={proj.details} textClassName="text-xs sm:text-sm text-zinc-700" />
                                             {proj.metrics && (
-                                                <div className="mt-1 text-xs text-emerald-800 font-semibold">
+                                                <div className="mt-1 text-xs text-emerald-800 font-semibold text-justify">
                                                     Impact: {proj.metrics}
                                                 </div>
                                             )}
