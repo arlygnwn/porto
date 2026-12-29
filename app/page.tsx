@@ -1,6 +1,7 @@
-import { redirect } from 'next/navigation';
-import { DEFAULT_LOCALE } from '@/lib/i18n/config';
+import { redirectToPreferredLocale } from '@/lib/i18n/server-redirect';
 
-export default function RootPage() {
-    redirect(`/${DEFAULT_LOCALE}`);
+export const dynamic = 'force-dynamic';
+
+export default async function RootPage() {
+    await redirectToPreferredLocale('/');
 }

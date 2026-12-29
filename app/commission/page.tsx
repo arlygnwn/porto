@@ -1,6 +1,7 @@
-import { redirect } from 'next/navigation';
-import { DEFAULT_LOCALE } from '@/lib/i18n/config';
+import { redirectToPreferredLocale } from '@/lib/i18n/server-redirect';
 
-export default function CommissionRedirectPage() {
-    redirect(`/${DEFAULT_LOCALE}/commission`);
+export const dynamic = 'force-dynamic';
+
+export default async function CommissionRedirectPage() {
+    await redirectToPreferredLocale('/commission');
 }
