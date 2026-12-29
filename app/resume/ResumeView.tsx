@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import {
     ArrowLeft, 
     Mail, 
@@ -9,7 +10,6 @@ import {
     MapPin, 
     ExternalLink, 
     CheckCircle2, 
-    Sparkles, 
     Globe, 
     ZoomIn, 
     ZoomOut, 
@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { formatDatePeriod } from '@/utils/date';
 import { parseDescriptionLines, resolveCandidateNames, selectPrioritizedBackendSkills } from '@/utils/text';
+import { useAppContext } from '@/providers/AppProvider';
+import { LOCALE_COOKIE, LOCALES, localizePath, switchLocalePath, type Locale } from '@/lib/i18n/config';
 import type {
     EducationItem,
     ExperienceItem,
@@ -118,9 +120,20 @@ export default function ResumeView({
     initialProjectLibrary,
     initialSkills,
 }: ResumeViewProps) {
+    const { locale, dict } = useAppContext();
+    const t = dict.resume;
+    const pathname = usePathname();
+    const router = useRouter();
+    const homeHref = localizePath('/', locale);
     const [copiedLink, setCopiedLink] = useState(false);
     const [zoomLevel, setZoomLevel] = useState<number>(100);
     const [activeLayout, setActiveLayout] = useState<'gutter' | 'compact'>('gutter');
+
+    const handleLanguageSwitch = (targetLocale: Locale) => {
+        if (targetLocale === locale) return;
+        document.cookie = `${LOCALE_COOKIE}=${targetLocale}; path=/; max-age=31536000; SameSite=Lax`;
+        router.push(switchLocalePath(pathname, targetLocale));
+    };
 
     // Profile data mapping with fallback defaults
     const profile = initialProfile || {
@@ -245,7 +258,7 @@ export default function ResumeView({
     const executiveSummary =
         (typeof profile?.summary === 'string' && profile.summary.trim()) ||
         (typeof profile?.description === 'string' && profile.description.trim()) ||
-        "Results-driven Backend Developer specialized in clean server-side architecture, relational database optimization, and resilient API design. Proven experience building maintainable backend services and automated CI/CD container pipelines.";
+        t.defaultExecutiveSummary;
 
     const handleCopyLink = () => {
         if (navigator.clipboard) {
@@ -268,11 +281,11 @@ export default function ResumeView({
                     {/* Left: Navigation & Document Status */}
                     <div className="flex items-center gap-3">
                         <Link
-                            href="/"
+                            href={homeHref}
                             className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-300 hover:text-white transition-colors py-1.5 px-3 rounded-lg border border-zinc-700 hover:border-zinc-500 bg-zinc-800/80"
                         >
                             <ArrowLeft size={13} />
-                            <span>Portfolio</span>
+                            <span>{t.portfolio}</span>
                         </Link>
 
                         <div className="h-4 w-px bg-zinc-700 hidden sm:block" />
@@ -281,8 +294,8 @@ export default function ResumeView({
                             <FileText size={16} className="text-indigo-400" />
                             <div className="flex flex-col">
                                 <span className="text-xs font-bold tracking-tight text-white flex items-center gap-1.5">
-                                    <span>Curriculum Vitae</span>
-                                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Viewable PDF</span>
+                                    <span>{t.curriculumVitae}</span>
+                                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">{t.viewablePdf}</span>
                                 </span>
                             </div>
                         </div>
@@ -296,25 +309,25 @@ export default function ResumeView({
                                 onClick={() => setActiveLayout('gutter')}
                                 className={`px-2.5 py-1 rounded-md transition-all ${activeLayout === 'gutter' ? 'bg-indigo-600 text-white font-bold shadow-xs' : 'text-zinc-400 hover:text-white'}`}
                             >
-                                Executive Gutter
+                                {t.executiveGutter}
                             </button>
                             <button
                                 onClick={() => setActiveLayout('compact')}
                                 className={`px-2.5 py-1 rounded-md transition-all ${activeLayout === 'compact' ? 'bg-zinc-700 text-white font-bold shadow-xs' : 'text-zinc-400 hover:text-white'}`}
                             >
-                                Compact ATS
+                                {t.compactAts}
                             </button>
                         </div>
 
                         {/* Zoom Controls */}
                         <div className="hidden md:flex items-center gap-1 bg-zinc-800 border border-zinc-700 rounded-lg p-0.5 text-xs text-zinc-300">
-                            <button onClick={handleZoomOut} className="p-1 hover:text-white rounded hover:bg-zinc-700" title="Zoom Out">
+                            <button onClick={handleZoomOut} className="p-1 hover:text-white rounded hover:bg-zinc-700" title={t.zoomOut}>
                                 <ZoomOut size={13} />
                             </button>
-                            <button onClick={handleResetZoom} className="px-1.5 text-[11px] font-mono hover:text-white" title="Reset Zoom">
+                            <button onClick={handleResetZoom} className="px-1.5 text-[11px] font-mono hover:text-white" title={t.resetZoom}>
                                 {zoomLevel}%
                             </button>
-                            <button onClick={handleZoomIn} className="p-1 hover:text-white rounded hover:bg-zinc-700" title="Zoom In">
+                            <button onClick={handleZoomIn} className="p-1 hover:text-white rounded hover:bg-zinc-700" title={t.zoomIn}>
                                 <ZoomIn size={13} />
                             </button>
                         </div>
@@ -322,34 +335,53 @@ export default function ResumeView({
 
                     {/* Right: PDF Actions */}
                     <div className="flex items-center gap-2">
+                        {/* Language Switcher */}
+                        <div
+                            role="group"
+                            aria-label={dict.nav.switchLanguageAria}
+                            className="inline-flex items-center rounded-lg border border-zinc-700 p-0.5 bg-zinc-800 font-mono text-[11px] font-bold"
+                        >
+                            {LOCALES.map((loc) => (
+                                <button
+                                    key={loc}
+                                    type="button"
+                                    onClick={() => handleLanguageSwitch(loc)}
+                                    aria-pressed={locale === loc}
+                                    className={`px-2 py-1 rounded-md uppercase transition-colors cursor-pointer ${
+                                        locale === loc
+                                            ? 'bg-indigo-600 text-white'
+                                            : 'text-zinc-400 hover:text-white'
+                                    }`}
+                                >
+                                    {loc}
+                                </button>
+                            ))}
+                        </div>
+
                         <button
                             onClick={handleCopyLink}
                             className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-white border border-zinc-700 hover:border-zinc-500 py-1.5 px-3 rounded-lg bg-zinc-800 transition-colors"
-                            title="Share Link"
+                            title={t.shareLink}
                         >
                             {copiedLink ? <CheckCircle2 size={13} className="text-emerald-400" /> : <Globe size={13} />}
-                            <span>{copiedLink ? "Copied" : "Share"}</span>
+                            <span>{copiedLink ? t.copied : t.share}</span>
                         </button>
 
                         {/* Primary Viewable PDF / Print Trigger */}
                         <button
                             onClick={handleDownloadPdf}
                             className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-400/30 py-1.5 px-4 rounded-lg shadow-sm transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-                            title={`Download ${pdfFileName}.pdf`}
+                            title={`${t.downloadPrefix} ${pdfFileName}.pdf`}
                         >
                             <Download size={13} />
-                            <span>Download {pdfFileName}.pdf</span>
+                            <span>{t.downloadPrefix} {pdfFileName}.pdf</span>
                         </button>
                     </div>
                 </div>
 
                 {/* Sub-bar Recruiter Metadata */}
-                <div className="max-w-6xl mx-auto mt-2 pt-1.5 border-t border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400">
-                    <span className="flex items-center gap-1.5">
-                        <Sparkles size={11} className="text-indigo-400" />
-                        <span>ATS-compliant live resume dynamically compiled from real-time portfolio data.</span>
-                    </span>
-                    <span className="font-mono text-zinc-500">Page Size: A4 Standard (210 × 297 mm)</span>
+                <div className="max-w-6xl mx-auto mt-2 pt-1.5 border-t border-zinc-800 flex items-center justify-end text-[11px] text-zinc-400">
+                    <span className="font-mono text-zinc-500">{t.pageSize}</span>
                 </div>
             </header>
 
@@ -435,7 +467,7 @@ export default function ResumeView({
                                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-6 border-b border-zinc-200 pb-5">
                                     <div className="md:col-span-4">
                                         <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
-                                            Executive Summary
+                                            {t.executiveSummary}
                                         </h2>
                                     </div>
                                     <div className="md:col-span-8">
@@ -451,15 +483,15 @@ export default function ResumeView({
                                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-6 border-b border-zinc-200 pb-5">
                                     <div className="md:col-span-4">
                                         <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
-                                            Core Technologies
+                                            {t.coreTechnologies}
                                         </h2>
-                                        <p className="text-[11px] text-zinc-500 mt-0.5">Categorized by production depth</p>
+                                        <p className="text-[11px] text-zinc-500 mt-0.5">{t.categorizedByDepth}</p>
                                     </div>
                                     <div className="md:col-span-8 space-y-3">
                                         {/* Primary Core Stack */}
                                         <div>
                                             <span className="text-xs font-bold text-zinc-900 block mb-1">
-                                                Primary Drivers (Daily Production):
+                                                {t.primaryDrivers}
                                             </span>
                                             <div className="flex flex-wrap gap-1.5">
                                                 {coreStack.map((tech) => (
@@ -477,7 +509,7 @@ export default function ResumeView({
                                         {secondaryStack.length > 0 && (
                                             <div>
                                                 <span className="text-xs font-bold text-zinc-900 block mb-1">
-                                                    Systems, Cloud &amp; Infrastructure:
+                                                    {t.systemsCloudInfra}
                                                 </span>
                                                 <div className="flex flex-wrap gap-1.5">
                                                     {secondaryStack.map((tech) => (
@@ -500,7 +532,7 @@ export default function ResumeView({
                                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-6 border-b border-zinc-200 pb-5">
                                     <div className="md:col-span-4">
                                         <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
-                                            Work Experience
+                                            {t.workExperience}
                                         </h2>
                                     </div>
                                     <div className="md:col-span-8 space-y-5">
@@ -524,7 +556,7 @@ export default function ResumeView({
                                                 {exp.achievements && exp.achievements.length > 0 && (
                                                     <div className="mt-2 pt-1">
                                                         <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-800 block mb-1">
-                                                            Key Accomplishments:
+                                                            {t.keyAccomplishments}
                                                         </span>
                                                         <ul className="list-disc list-inside space-y-1 text-xs text-zinc-700 text-justify">
                                                             {exp.achievements.map((item: string, i: number) => (
@@ -546,9 +578,9 @@ export default function ResumeView({
                                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-6 border-b border-zinc-200 pb-5">
                                     <div className="md:col-span-4">
                                         <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
-                                            Projects &amp; Impact
+                                            {t.projectsAndImpact}
                                         </h2>
-                                        <p className="text-[11px] text-zinc-500 mt-0.5">Verifiable code &amp; metrics</p>
+                                        <p className="text-[11px] text-zinc-500 mt-0.5">{t.verifiableCodeMetrics}</p>
                                     </div>
                                     <div className="md:col-span-8 space-y-4">
                                         {projects.slice(0, 4).map((proj) => (
@@ -565,7 +597,7 @@ export default function ResumeView({
                                                 {/* Measurable Business & Engineering Impact */}
                                                 {proj.metrics && (
                                                     <div className="mt-1 text-xs text-emerald-900 font-semibold text-justify bg-emerald-50/80 px-2 py-0.5 rounded border border-emerald-200/60 print:bg-transparent print:border-none print:p-0">
-                                                        <span>Impact: </span>
+                                                        <span>{t.impactLabel} </span>
                                                         <span>{proj.metrics}</span>
                                                     </div>
                                                 )}
@@ -573,7 +605,7 @@ export default function ResumeView({
                                                 {/* Stack & Verification Links */}
                                                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                                                     <div className="text-zinc-600">
-                                                        <span className="font-semibold text-zinc-800">Technologies: </span>
+                                                        <span className="font-semibold text-zinc-800">{t.technologiesLabel} </span>
                                                         <span>{Array.isArray(proj.tech) ? proj.tech.join(" • ") : proj.tech}</span>
                                                     </div>
 
@@ -586,7 +618,7 @@ export default function ResumeView({
                                                                 className="inline-flex items-center gap-1 text-indigo-600 hover:underline font-semibold"
                                                             >
                                                                 <GithubIcon size={11} />
-                                                                <span>Source Code</span>
+                                                                <span>{t.sourceCode}</span>
                                                             </a>
                                                         )}
                                                         {proj.demo_url && (
@@ -597,7 +629,7 @@ export default function ResumeView({
                                                                 className="inline-flex items-center gap-1 text-indigo-600 hover:underline font-semibold"
                                                             >
                                                                 <ExternalLink size={11} />
-                                                                <span>Live Demo</span>
+                                                                <span>{t.liveDemo}</span>
                                                             </a>
                                                         )}
                                                     </div>
@@ -613,30 +645,30 @@ export default function ResumeView({
                                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-6 border-b border-zinc-200 pb-5">
                                     <div className="md:col-span-4">
                                         <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
-                                            Education &amp; Credentials
+                                            {t.educationAndCredentials}
                                         </h2>
                                     </div>
                                     <div className="md:col-span-8 space-y-4">
                                         {educations.map((edu, idx: number) => (
                                             <div key={idx}>
                                                 <div className="text-xs font-mono font-semibold text-indigo-700 print:text-zinc-800">
-                                                    {formatDatePeriod(edu.start_date)} — {formatDatePeriod(edu.end_date)}
+                                                    {formatDatePeriod(edu.start_date, locale)} — {formatDatePeriod(edu.end_date, locale)}
                                                 </div>
                                                 <div className="text-sm font-bold text-zinc-900 mt-0.5">
-                                                    {edu.degree} in {edu.field_of_study}
+                                                    {edu.degree} {t.degreeConnector} {edu.field_of_study}
                                                 </div>
                                                 <div className="text-xs font-semibold text-zinc-600">
                                                     {edu.institution}
                                                 </div>
                                                 {edu.gpa && (
                                                     <div className="text-xs text-zinc-700 mt-0.5">
-                                                        <span className="font-semibold text-zinc-800">Cumulative GPA: </span>
+                                                        <span className="font-semibold text-zinc-800">{t.cumulativeGpa} </span>
                                                         {edu.gpa}
                                                     </div>
                                                 )}
                                                 {edu.education_desc && (
                                                     <div className="text-xs text-zinc-600 mt-1 text-justify">
-                                                        <span className="font-semibold text-zinc-800">Key Coursework: </span>
+                                                        <span className="font-semibold text-zinc-800">{t.keyCoursework} </span>
                                                         {edu.education_desc}
                                                     </div>
                                                 )}
@@ -651,21 +683,21 @@ export default function ResumeView({
                                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-6">
                                     <div className="md:col-span-4">
                                         <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
-                                            Work Status &amp; References
+                                            {t.workStatusAndReferences}
                                         </h2>
                                     </div>
                                     <div className="md:col-span-8 space-y-1.5 text-xs text-zinc-700">
                                         <div>
-                                            <span className="font-semibold text-zinc-900">Current Status: </span>
-                                            <span>{profile.current_status || "Open to Backend Developer Roles"}</span>
+                                            <span className="font-semibold text-zinc-900">{t.currentStatus} </span>
+                                            <span>{profile.current_status || dict.hero.defaultAvailability}</span>
                                         </div>
                                         <div>
-                                            <span className="font-semibold text-zinc-900">Availability: </span>
-                                            <span>{profile.availability || profile.notice_period || "Open to Full-Time Backend Roles"}</span>
+                                            <span className="font-semibold text-zinc-900">{t.availability} </span>
+                                            <span>{profile.availability || profile.notice_period || dict.hero.defaultAvailability}</span>
                                         </div>
                                         <div className="text-justify">
-                                            <span className="font-semibold text-zinc-900">References: </span>
-                                            <span>Professional references available upon request. Only select public code repositories are available on GitHub (not all project source code is publicly available due to client/NDA restrictions).</span>
+                                            <span className="font-semibold text-zinc-900">{t.references} </span>
+                                            <span>{t.referencesText}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -711,7 +743,7 @@ export default function ResumeView({
                             {/* PROFESSIONAL SUMMARY */}
                             <section className="print-break-inside-avoid">
                                 <h2 className="text-xs font-bold tracking-wider text-zinc-900 uppercase border-b border-zinc-200 pb-1 mb-2">
-                                    Professional Summary
+                                    {t.professionalSummary}
                                 </h2>
                                 <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed text-justify">
                                     {executiveSummary}
@@ -721,11 +753,11 @@ export default function ResumeView({
                             {/* CORE COMPETENCIES */}
                             <section className="print-break-inside-avoid">
                                 <h2 className="text-xs font-bold tracking-wider text-zinc-900 uppercase border-b border-zinc-200 pb-1 mb-2">
-                                    Core Technologies
+                                    {t.coreTechnologies}
                                 </h2>
                                 <div className="space-y-2 pt-1">
                                     <div>
-                                        <span className="text-xs font-bold text-zinc-900 block mb-1">Core Drivers:</span>
+                                        <span className="text-xs font-bold text-zinc-900 block mb-1">{t.coreDrivers}</span>
                                         <div className="flex flex-wrap gap-1.5">
                                             {coreStack.map((tech) => (
                                                 <span key={tech} className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-indigo-50 text-indigo-900 border border-indigo-200">
@@ -736,7 +768,7 @@ export default function ResumeView({
                                     </div>
                                     {secondaryStack.length > 0 && (
                                         <div>
-                                            <span className="text-xs font-bold text-zinc-900 block mb-1">Infrastructure &amp; Systems:</span>
+                                            <span className="text-xs font-bold text-zinc-900 block mb-1">{t.infraAndSystems}</span>
                                             <div className="flex flex-wrap gap-1.5">
                                                 {secondaryStack.map((tech) => (
                                                     <span key={tech} className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-zinc-100 text-zinc-800 border border-zinc-200">
@@ -752,7 +784,7 @@ export default function ResumeView({
                             {/* WORK EXPERIENCE */}
                             <section>
                                 <h2 className="text-xs font-bold tracking-wider text-zinc-900 uppercase border-b border-zinc-200 pb-1 mb-3">
-                                    Professional Experience
+                                    {t.professionalExperience}
                                 </h2>
                                 <div className="space-y-4">
                                     {sortedExperiences.map((exp, idx: number) => (
@@ -783,7 +815,7 @@ export default function ResumeView({
                             {/* FEATURED PROJECTS */}
                             <section>
                                 <h2 className="text-xs font-bold tracking-wider text-zinc-900 uppercase border-b border-zinc-200 pb-1 mb-3">
-                                    Featured Projects &amp; Impact
+                                    {t.featuredProjectsAndImpact}
                                 </h2>
                                 <div className="space-y-4">
                                     {projects.slice(0, 4).map((proj) => (
@@ -795,7 +827,7 @@ export default function ResumeView({
                                             <ProjectDescription details={proj.details} textClassName="text-xs sm:text-sm text-zinc-700" />
                                             {proj.metrics && (
                                                 <div className="mt-1 text-xs text-emerald-800 font-semibold text-justify">
-                                                    Impact: {proj.metrics}
+                                                    {t.impactLabel} {proj.metrics}
                                                 </div>
                                             )}
                                         </div>
@@ -806,17 +838,17 @@ export default function ResumeView({
                             {/* EDUCATION */}
                             <section className="print-break-inside-avoid">
                                 <h2 className="text-xs font-bold tracking-wider text-zinc-900 uppercase border-b border-zinc-200 pb-1 mb-3">
-                                    Education &amp; Credentials
+                                    {t.educationAndCredentials}
                                 </h2>
                                 <div className="space-y-3">
                                     {educations.map((edu, idx: number) => (
                                         <div key={idx}>
                                             <div className="flex justify-between items-baseline">
-                                                <h3 className="text-sm font-bold text-zinc-900">{edu.degree} in {edu.field_of_study}</h3>
-                                                <span className="text-xs font-mono text-zinc-500">{formatDatePeriod(edu.start_date)} — {formatDatePeriod(edu.end_date)}</span>
+                                                <h3 className="text-sm font-bold text-zinc-900">{edu.degree} {t.degreeConnector} {edu.field_of_study}</h3>
+                                                <span className="text-xs font-mono text-zinc-500">{formatDatePeriod(edu.start_date, locale)} — {formatDatePeriod(edu.end_date, locale)}</span>
                                             </div>
                                             <p className="text-xs font-semibold text-indigo-700">{edu.institution}</p>
-                                            {edu.gpa && <p className="text-xs text-zinc-600 mt-0.5">GPA: {edu.gpa}</p>}
+                                            {edu.gpa && <p className="text-xs text-zinc-600 mt-0.5">{t.gpaLabel} {edu.gpa}</p>}
                                         </div>
                                     ))}
                                 </div>

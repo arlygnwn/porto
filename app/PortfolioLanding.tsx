@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { createClient } from '@/utils/supabase/client';
 import { fetchAndProcessPortfolioData } from '@/utils/portfolio';
 import { useAppContext } from '@/providers/AppProvider';
+import { localizePath } from '@/lib/i18n/config';
 import Hero from '@/components/sections/Hero';
 import BackendProofBar from '@/components/sections/BackendProofBar';
 import Experience from '@/components/sections/Experience';
@@ -75,6 +76,8 @@ export default function PortfolioLanding({
     const [isLibraryOpen, setIsLibraryOpen] = useState(false);
     const [debugError, setDebugError] = useState<string | null>(null);
     const {
+        locale,
+        dict,
         activeSection,
         setActiveSection,
         isManualScrollingRef,
@@ -121,7 +124,7 @@ export default function PortfolioLanding({
                     return;
                 }
 
-                const fetchPromise = fetchAndProcessPortfolioData(supabase, targetUuid);
+                const fetchPromise = fetchAndProcessPortfolioData(supabase, targetUuid, locale);
                 const timeoutPromise = new Promise<never>((_, reject) => {
                     timeoutId = setTimeout(() => reject(new Error("Client database connection timeout")), 8000);
                 });
@@ -180,7 +183,7 @@ export default function PortfolioLanding({
             if (debounceTimer) clearTimeout(debounceTimer);
             supabase.removeChannel(channel);
         };
-    }, [setNavMenus]);
+    }, [setNavMenus, locale]);
 
     const filteredProjects = projectLibrary.filter(p =>
         p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -244,19 +247,21 @@ export default function PortfolioLanding({
     if (isLoading) {
         return (
             <div className={`flex justify-center items-center min-h-screen ${isDarkMode ? 'bg-zinc-950 text-zinc-500' : 'bg-zinc-50 text-zinc-400'} font-sans text-sm tracking-wide animate-pulse`}>
-                Loading...
+                {dict.layout.loading}
             </div>
         );
     }
 
     const footerLinks = extractProfileLinks(myProfile);
     const { fullName } = resolveCandidateNames(myProfile, 'Arly');
+    const resumeHref = localizePath('/resume', locale);
+    const commissionHref = localizePath('/commission', locale);
 
     return (
         <>
             {debugError && (
                 <div className="fixed top-20 left-4 right-4 bg-rose-50/90 dark:bg-rose-950/90 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 p-4 rounded-2xl z-50 text-sm font-sans backdrop-blur-md shadow-lg">
-                    Unable to load latest live data. Showing offline snapshot.
+                    {dict.layout.offlineBanner}
                 </div>
             )}
 
@@ -350,17 +355,17 @@ export default function PortfolioLanding({
                             whileTap={{ scale: 0.9 }}
                             onClick={scrollToTop}
                             className={`p-4 rounded-2xl border shadow-md transition-colors cursor-pointer ${isDarkMode ? 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800' : 'bg-white border-zinc-200 text-zinc-600 hover:text-zinc-800 hover:border-zinc-300 hover:bg-zinc-50'}`}
-                            aria-label="Scroll to top"
+                            aria-label={dict.footer.scrollToTop}
                         >
                             <ChevronUp size={20} />
                         </motion.button>
 
                         <div className={`flex flex-wrap items-center justify-center gap-4 text-xs font-semibold ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                            <a href="/resume" target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
-                                Resume (PDF)
+                            <a href={resumeHref} target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
+                                {dict.footer.resumePdf}
                             </a>
-                            <Link href="/commission" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
-                                Commissions
+                            <Link href={commissionHref} className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
+                                {dict.footer.commissions}
                             </Link>
                             {footerLinks.github && (
                                 <a href={footerLinks.github} target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
@@ -375,7 +380,7 @@ export default function PortfolioLanding({
                         </div>
 
                         <div className={`flex flex-col items-center gap-2 text-xs font-bold tracking-widest ${isDarkMode ? 'text-zinc-500' : 'text-zinc-500'}`}>
-                            <span>© {new Date().getFullYear()} {fullName} — All Rights Reserved</span>
+                            <span>© {new Date().getFullYear()} {fullName} — {dict.footer.allRightsReserved}</span>
                         </div>
                     </div>
                 </footer>

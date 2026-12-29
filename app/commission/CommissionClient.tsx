@@ -25,6 +25,7 @@ import {
     Sparkles
 } from 'lucide-react';
 import { useAppContext } from '@/providers/AppProvider';
+import { localizePath } from '@/lib/i18n/config';
 import { createClient } from '@/utils/supabase/client';
 import { fetchAndProcessPortfolioData, fetchCommissionCmsData, withTimeout } from '@/utils/portfolio';
 import { copyTextToClipboard, extractProfileLinks, resolveCandidateNames } from '@/utils/text';
@@ -40,13 +41,6 @@ function resolveServiceIcon(iconKey?: string | null): React.ReactNode {
     }
 }
 
-const wizardStepLabels = [
-    { num: 1, label: 'Service' },
-    { num: 2, label: 'Timeline' },
-    { num: 3, label: 'Budget & Notes' },
-    { num: 4, label: 'Send Brief' }
-];
-
 interface CommissionClientProps {
     initialProfile: ProfileData | null;
     featuredProjects: ProjectItem[];
@@ -60,7 +54,16 @@ export default function CommissionClient({
     initialNavMenus = [],
     initialCms = null
 }: CommissionClientProps) {
-    const { isDarkMode, setNavMenus, setBrandName, setBrandTag } = useAppContext();
+    const { locale, dict, isDarkMode, setNavMenus, setBrandName, setBrandTag } = useAppContext();
+    const t = dict.commission;
+    const homeHref = localizePath('/', locale);
+    const resumeHref = localizePath('/resume', locale);
+    const wizardStepLabels = [
+        { num: 1, label: t.stepService },
+        { num: 2, label: t.stepTimeline },
+        { num: 3, label: t.stepBudgetNotes },
+        { num: 4, label: t.stepSendBrief },
+    ];
 
     const [profile, setProfile] = useState<ProfileData | null>(initialProfile);
     const [featuredProjects, setFeaturedProjects] = useState<ProjectItem[]>(initialFeaturedProjects);
@@ -91,8 +94,8 @@ export default function CommissionClient({
             try {
                 const res = await withTimeout(
                     Promise.all([
-                        fetchAndProcessPortfolioData(supabase, targetUuid!),
-                        fetchCommissionCmsData(supabase, targetUuid!)
+                        fetchAndProcessPortfolioData(supabase, targetUuid!, locale),
+                        fetchCommissionCmsData(supabase, targetUuid!, locale)
                     ]),
                     8000
                 );
@@ -115,7 +118,7 @@ export default function CommissionClient({
         return () => {
             cancelled = true;
         };
-    }, [initialProfile, initialCms, setNavMenus, setBrandTag]);
+    }, [initialProfile, initialCms, setNavMenus, setBrandTag, locale]);
 
     const activeServices = (cms?.services ?? []).map((s) => ({
         id: s.title,
@@ -145,7 +148,7 @@ export default function CommissionClient({
     const heroSetting = cms?.heroSetting;
     const heroMeta = heroSetting?.meta ?? {};
     const heroBadge = heroSetting?.badge_text || '';
-    const heroTitle = heroSetting?.title || 'Commissions';
+    const heroTitle = heroSetting?.title || t.defaultTitle;
     const heroSubtitle = heroSetting?.subtitle || '';
 
     // 4-step brief builder state
@@ -182,24 +185,24 @@ export default function CommissionClient({
         setCopiedBrief(false);
     };
 
-    const resolvedBudget = selectedBudget || activeBudgetTiers[activeBudgetTiers.length - 1] || 'To be discussed';
+    const resolvedBudget = selectedBudget || activeBudgetTiers[activeBudgetTiers.length - 1] || t.toBeDiscussed;
 
     const briefPlainText = [
-        `Hi ${shortName},`,
+        `${t.briefGreeting} ${shortName},`,
         '',
-        'I would like to inquire about a project commission:',
-        `- Service: ${selectedService || 'Custom Inquiry'}`,
-        selectedTimeline ? `- Expected Timeline: ${selectedTimeline}` : null,
-        `- Estimated Budget: ${resolvedBudget}`,
+        t.briefIntro,
+        `- ${t.briefServiceLabel}: ${selectedService || t.briefCustomInquiry}`,
+        selectedTimeline ? `- ${t.briefTimelineLabel}: ${selectedTimeline}` : null,
+        `- ${t.briefBudgetLabel}: ${resolvedBudget}`,
         projectNotes.trim()
-            ? `\nProject Context:\n${projectNotes.trim()}`
-            : '\nProject Context:\n[Please describe your project goals, current stack, or key bottlenecks here]',
+            ? `\n${t.briefContextLabel}\n${projectNotes.trim()}`
+            : `\n${t.briefContextLabel}\n${t.briefContextPlaceholder}`,
         '',
-        'Looking forward to discussing next steps!'
+        t.briefClosing
     ].filter((line) => line !== null).join('\n');
 
     const mailtoHref = links.email
-        ? `mailto:${links.email}?subject=${encodeURIComponent(`Project Commission Inquiry: ${selectedService || 'New Project'}`)}&body=${encodeURIComponent(briefPlainText)}`
+        ? `mailto:${links.email}?subject=${encodeURIComponent(`${t.emailSubjectPrefix} ${selectedService || t.emailSubjectFallback}`)}&body=${encodeURIComponent(briefPlainText)}`
         : null;
 
     const whatsappHref = links.phoneDigits
@@ -229,13 +232,13 @@ export default function CommissionClient({
                 {/* ═══════════════════════ 1. COMMISSION HERO ═══════════════════════ */}
                 <section className="flex flex-col items-center text-center space-y-5 sm:space-y-6 pt-4">
                     <Link
-                        href="/"
+                        href={homeHref}
                         className={`inline-flex items-center gap-1.5 text-xs font-semibold transition-colors rounded-lg px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
                             isDarkMode ? 'text-zinc-400 hover:text-violet-300' : 'text-zinc-600 hover:text-violet-700'
                         }`}
                     >
                         <ArrowLeft size={14} />
-                        <span>Back to Portfolio</span>
+                        <span>{t.backToPortfolio}</span>
                     </Link>
 
                     {heroBadge && (
@@ -268,7 +271,7 @@ export default function CommissionClient({
                             }`}
                         >
                             <Sparkles size={15} />
-                            <span>Start Project Brief</span>
+                            <span>{t.startProjectBrief}</span>
                         </button>
 
                         {links.calendar ? (
@@ -283,7 +286,7 @@ export default function CommissionClient({
                                 }`}
                             >
                                 <Calendar size={15} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
-                                <span>Book Discovery Call</span>
+                                <span>{t.bookDiscoveryCall}</span>
                             </a>
                         ) : activeServices.length > 0 ? (
                             <button
@@ -295,7 +298,7 @@ export default function CommissionClient({
                                         : 'bg-white border-zinc-300 text-zinc-900 hover:bg-zinc-100'
                                 }`}
                             >
-                                <span>Explore Services</span>
+                                <span>{t.exploreServices}</span>
                                 <ArrowRight size={15} />
                             </button>
                         ) : null}
@@ -307,7 +310,7 @@ export default function CommissionClient({
                     <section id="services" className="scroll-mt-20 space-y-8">
                         <div className="max-w-2xl">
                             <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${textPrimary}`}>
-                                {heroMeta.services_title || 'Scoped Services & Deliverables'}
+                                {heroMeta.services_title || t.defaultServicesTitle}
                             </h2>
                             <div className={`h-1 w-14 sm:w-16 mt-3 rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
                             {heroMeta.services_subtitle && (
@@ -390,7 +393,7 @@ export default function CommissionClient({
                                                     : 'bg-violet-50 border-violet-200 text-violet-800 hover:bg-violet-100'
                                             }`}
                                         >
-                                            <span>Select &amp; Request Quote</span>
+                                            <span>{t.selectAndRequestQuote}</span>
                                             <ArrowRight size={14} />
                                         </button>
                                     </div>
@@ -404,7 +407,7 @@ export default function CommissionClient({
                 <section id="brief-builder" className="scroll-mt-20 space-y-6">
                     <div className="text-center max-w-2xl mx-auto">
                         <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${textPrimary}`}>
-                            {heroMeta.brief_title || 'Build Your Project Brief'}
+                            {heroMeta.brief_title || t.defaultBriefTitle}
                         </h2>
                         <div className={`h-1 w-14 sm:w-16 mt-3 mx-auto rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
                         {heroMeta.brief_subtitle && (
@@ -474,10 +477,10 @@ export default function CommissionClient({
                                     >
                                         <div>
                                             <h3 className={`text-lg sm:text-xl font-bold ${textPrimary}`}>
-                                                What do you need help building?
+                                                {t.step1Title}
                                             </h3>
                                             <p className={`text-xs sm:text-sm mt-1 ${textMuted}`}>
-                                                Select the primary focus of your project.
+                                                {t.step1Subtitle}
                                             </p>
                                         </div>
 
@@ -517,7 +520,7 @@ export default function CommissionClient({
                                                     type="text"
                                                     value={selectedService}
                                                     onChange={(e) => setSelectedService(e.target.value)}
-                                                    placeholder="e.g., Backend API, Database Optimization, DevOps..."
+                                                    placeholder={t.step1Placeholder}
                                                     className={`w-full p-3.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40 ${
                                                         isDarkMode
                                                             ? 'bg-zinc-950/70 border-zinc-800 text-zinc-100 placeholder-zinc-500'
@@ -532,7 +535,7 @@ export default function CommissionClient({
                                                         isDarkMode ? 'bg-violet-600 hover:bg-violet-500' : 'bg-violet-700 hover:bg-violet-600'
                                                     }`}
                                                 >
-                                                    <span>Continue</span>
+                                                    <span>{t.continueBtn}</span>
                                                     <ArrowRight size={14} />
                                                 </button>
                                             </div>
@@ -551,10 +554,10 @@ export default function CommissionClient({
                                     >
                                         <div>
                                             <p className={`font-mono text-xs font-semibold ${isDarkMode ? 'text-violet-400' : 'text-violet-700'}`}>
-                                                Selected: {selectedService}
+                                                {t.selectedPrefix} {selectedService}
                                             </p>
                                             <h3 className={`text-lg sm:text-xl font-bold mt-1 ${textPrimary}`}>
-                                                What is your target timeline?
+                                                {t.step2Title}
                                             </h3>
                                         </div>
 
@@ -588,7 +591,7 @@ export default function CommissionClient({
                                             onClick={() => setWizardStep(1)}
                                             className={`inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded ${textMuted} hover:underline`}
                                         >
-                                            <ArrowLeft size={13} /> Back to Service
+                                            <ArrowLeft size={13} /> {t.backToService}
                                         </button>
                                     </motion.div>
                                 )}
@@ -604,17 +607,17 @@ export default function CommissionClient({
                                     >
                                         <div>
                                             <h3 className={`text-lg sm:text-xl font-bold ${textPrimary}`}>
-                                                Estimated Budget &amp; Project Context
+                                                {t.step3Title}
                                             </h3>
                                             <p className={`text-xs sm:text-sm mt-1 ${textMuted}`}>
-                                                Optional details help me reply with a realistic estimate faster.
+                                                {t.step3Subtitle}
                                             </p>
                                         </div>
 
                                         {activeBudgetTiers.length > 0 && (
                                             <div className="space-y-2">
                                                 <span className={`block text-xs font-bold uppercase tracking-wider ${textMuted}`}>
-                                                    Budget Range
+                                                    {t.budgetRangeLabel}
                                                 </span>
                                                 <div className="flex flex-wrap gap-2">
                                                     {activeBudgetTiers.map((tier) => {
@@ -641,7 +644,7 @@ export default function CommissionClient({
 
                                         <div className="space-y-2">
                                             <label htmlFor="commission-project-notes" className={`block text-xs font-bold uppercase tracking-wider ${textMuted}`}>
-                                                Brief Description (Optional)
+                                                {t.briefDescriptionLabel}
                                             </label>
                                             <textarea
                                                 id="commission-project-notes"
@@ -649,7 +652,7 @@ export default function CommissionClient({
                                                 maxLength={1000}
                                                 value={projectNotes}
                                                 onChange={(e) => setProjectNotes(e.target.value)}
-                                                placeholder="Briefly describe your product, current stack, or main technical bottleneck..."
+                                                placeholder={t.briefDescriptionPlaceholder}
                                                 className={`w-full p-3.5 rounded-xl border text-sm leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-violet-500/40 ${
                                                     isDarkMode
                                                         ? 'bg-zinc-950/70 border-zinc-800 text-zinc-100 placeholder-zinc-500 focus:border-violet-500'
@@ -664,7 +667,7 @@ export default function CommissionClient({
                                                 onClick={() => setWizardStep(activeTimelines.length > 0 ? 2 : 1)}
                                                 className={`inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded ${textMuted} hover:underline`}
                                             >
-                                                <ArrowLeft size={13} /> Back
+                                                <ArrowLeft size={13} /> {t.backBtn}
                                             </button>
 
                                             <button
@@ -674,7 +677,7 @@ export default function CommissionClient({
                                                     isDarkMode ? 'bg-violet-600 hover:bg-violet-500' : 'bg-violet-700 hover:bg-violet-600'
                                                 }`}
                                             >
-                                                <span>Review Brief</span>
+                                                <span>{t.reviewBrief}</span>
                                                 <ArrowRight size={15} />
                                             </button>
                                         </div>
@@ -696,10 +699,10 @@ export default function CommissionClient({
                                             </div>
                                             <div>
                                                 <h3 className={`text-lg sm:text-xl font-bold ${textPrimary}`}>
-                                                    Your Project Brief Is Ready
+                                                    {t.step4Title}
                                                 </h3>
                                                 <p className={`text-xs sm:text-sm ${textMuted}`}>
-                                                    Send directly via your preferred channel.
+                                                    {t.step4Subtitle}
                                                 </p>
                                             </div>
                                         </div>
@@ -723,7 +726,7 @@ export default function CommissionClient({
                                                     }`}
                                                 >
                                                     <Mail size={15} />
-                                                    <span>Open in Email</span>
+                                                    <span>{t.openInEmail}</span>
                                                 </a>
                                             )}
 
@@ -737,7 +740,7 @@ export default function CommissionClient({
                                                 }`}
                                             >
                                                 {copiedBrief ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
-                                                <span>{copiedBrief ? 'Brief Copied!' : 'Copy Brief'}</span>
+                                                <span>{copiedBrief ? t.briefCopied : t.copyBrief}</span>
                                             </button>
 
                                             {whatsappHref && (
@@ -752,7 +755,7 @@ export default function CommissionClient({
                                                     }`}
                                                 >
                                                     <Phone size={15} />
-                                                    <span>Send via WhatsApp</span>
+                                                    <span>{t.sendViaWhatsapp}</span>
                                                 </a>
                                             )}
 
@@ -768,7 +771,7 @@ export default function CommissionClient({
                                                     }`}
                                                 >
                                                     <Calendar size={15} />
-                                                    <span>Book Discovery Call</span>
+                                                    <span>{t.bookDiscoveryCall}</span>
                                                 </a>
                                             )}
                                         </div>
@@ -779,14 +782,14 @@ export default function CommissionClient({
                                                 onClick={() => setWizardStep(3)}
                                                 className={`inline-flex items-center gap-1.5 cursor-pointer hover:underline ${textMuted}`}
                                             >
-                                                <ArrowLeft size={13} /> Edit Details
+                                                <ArrowLeft size={13} /> {t.editDetails}
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={handleResetWizard}
                                                 className={`cursor-pointer hover:underline ${textMuted}`}
                                             >
-                                                Start Over
+                                                {t.startOver}
                                             </button>
                                         </div>
                                     </motion.div>
@@ -801,7 +804,7 @@ export default function CommissionClient({
                     <section className="space-y-8">
                         <div className="max-w-2xl">
                             <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${textPrimary}`}>
-                                {heroMeta.process_title || 'How We Work Together'}
+                                {heroMeta.process_title || t.defaultProcessTitle}
                             </h2>
                             <div className={`h-1 w-14 sm:w-16 mt-3 rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
                         </div>
@@ -837,17 +840,17 @@ export default function CommissionClient({
                         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                             <div>
                                 <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${textPrimary}`}>
-                                    {heroMeta.work_title || 'Selected Backend Work'}
+                                    {heroMeta.work_title || t.defaultWorkTitle}
                                 </h2>
                                 <div className={`h-1 w-14 sm:w-16 mt-3 rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
                             </div>
                             <Link
-                                href="/#project"
+                                href={`${homeHref}#project`}
                                 className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded ${
                                     isDarkMode ? 'text-violet-400' : 'text-violet-700'
                                 }`}
                             >
-                                <span>View All Case Studies</span>
+                                <span>{t.viewAllCaseStudies}</span>
                                 <ArrowUpRight size={15} />
                             </Link>
                         </div>
@@ -910,7 +913,7 @@ export default function CommissionClient({
                     <section className="max-w-3xl mx-auto space-y-8">
                         <div className="text-center">
                             <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${textPrimary}`}>
-                                {heroMeta.faq_title || 'Frequently Asked Questions'}
+                                {heroMeta.faq_title || t.defaultFaqTitle}
                             </h2>
                             <div className={`h-1 w-14 sm:w-16 mt-3 mx-auto rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
                         </div>
@@ -976,17 +979,17 @@ export default function CommissionClient({
                                 ? 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-700'
                                 : 'bg-white border-zinc-200 text-zinc-600 hover:text-zinc-900 hover:border-zinc-300'
                         }`}
-                        aria-label="Scroll to top"
+                        aria-label={dict.footer.scrollToTop}
                     >
                         <ChevronUp size={18} />
                     </button>
 
                     <div className={`flex flex-wrap items-center justify-center gap-4 text-xs font-semibold ${textMuted}`}>
-                        <Link href="/" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
-                            Portfolio
+                        <Link href={homeHref} className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
+                            {dict.footer.portfolio}
                         </Link>
-                        <a href="/resume" target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
-                            Resume (PDF)
+                        <a href={resumeHref} target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
+                            {dict.footer.resumePdf}
                         </a>
                         {links.github && (
                             <a href={links.github} target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded">
@@ -1001,7 +1004,7 @@ export default function CommissionClient({
                     </div>
 
                     <div className={`text-xs font-bold tracking-widest ${textMuted}`}>
-                        <span>© {new Date().getFullYear()} {fullName} — All Rights Reserved</span>
+                        <span>© {new Date().getFullYear()} {fullName} — {dict.footer.allRightsReserved}</span>
                     </div>
                 </div>
             </footer>

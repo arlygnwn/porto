@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { Mail, Copy, Check, FileDown, Calendar, MapPin, Briefcase, Clock, Phone, ArrowRight } from 'lucide-react';
 import ScrollReveal from '../ScrollReveal';
 import { copyTextToClipboard, extractProfileLinks } from '@/utils/text';
+import { useAppContext } from '@/providers/AppProvider';
+import { localizePath } from '@/lib/i18n/config';
 import type { ProfileData, SiteSettingItem } from '@/types/portfolio';
 
 function GithubSvg({ className = "w-4 h-4" }: { className?: string }) {
@@ -28,9 +30,13 @@ interface ContactProps {
 }
 
 export default function Contact({ isDarkMode, myProfile, contactSetting }: ContactProps) {
+    const { locale, dict } = useAppContext();
+    const t = dict.contact;
     const [copied, setCopied] = useState(false);
     const links = extractProfileLinks(myProfile);
     const textMuted = isDarkMode ? 'text-zinc-400' : 'text-zinc-600';
+    const resumeHref = localizePath('/resume', locale);
+    const commissionHref = localizePath('/commission', locale);
 
     const handleCopyEmail = async () => {
         if (!links.email) return;
@@ -67,15 +73,15 @@ export default function Contact({ isDarkMode, myProfile, contactSetting }: Conta
                                 : 'bg-emerald-50 border-emerald-200 text-emerald-700'
                         }`}>
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            {contactSetting?.badge_text || 'Hiring & Technical Interviews'}
+                            {contactSetting?.badge_text || t.defaultBadge}
                         </span>
 
                         <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${isDarkMode ? 'text-zinc-50' : 'text-zinc-900'}`}>
-                            {contactSetting?.title || "Let's Talk About Your Backend Team"}
+                            {contactSetting?.title || t.defaultTitle}
                         </h2>
 
                         <p className={`text-sm sm:text-base leading-relaxed ${textMuted}`}>
-                            {contactSetting?.subtitle || 'Looking for a Backend Developer who owns API reliability, relational database performance, and clean deployment pipelines? Reach out directly for interviews or technical walkthroughs.'}
+                            {contactSetting?.subtitle || t.defaultSubtitle}
                         </p>
 
                         {/* Clean Inline Hiring Preferences Strip */}
@@ -112,7 +118,7 @@ export default function Contact({ isDarkMode, myProfile, contactSetting }: Conta
                                     }`}
                                 >
                                     <Mail size={15} />
-                                    <span>Email Me</span>
+                                    <span>{t.emailMe}</span>
                                 </a>
                             )}
 
@@ -127,7 +133,7 @@ export default function Contact({ isDarkMode, myProfile, contactSetting }: Conta
                                     }`}
                                 >
                                     {copied ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
-                                    <span>{copied ? 'Email Copied!' : 'Copy Email'}</span>
+                                    <span>{copied ? t.emailCopied : t.copyEmail}</span>
                                 </button>
                             )}
 
@@ -143,12 +149,12 @@ export default function Contact({ isDarkMode, myProfile, contactSetting }: Conta
                                     }`}
                                 >
                                     <Calendar size={15} />
-                                    <span>Schedule Interview</span>
+                                    <span>{t.scheduleInterview}</span>
                                 </a>
                             )}
 
                             <a
-                                href="/resume"
+                                href={resumeHref}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className={`inline-flex items-center gap-2 px-5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold border transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
@@ -158,7 +164,7 @@ export default function Contact({ isDarkMode, myProfile, contactSetting }: Conta
                                 }`}
                             >
                                 <FileDown size={15} />
-                                <span>Download CV</span>
+                                <span>{t.downloadCv}</span>
                             </a>
                         </div>
 
@@ -202,14 +208,14 @@ export default function Contact({ isDarkMode, myProfile, contactSetting }: Conta
                         )}
                         {/* Subtle Secondary Bridge for Freelance / Scoped Commissions */}
                         <div className={`pt-5 mt-2 border-t text-xs sm:text-sm ${isDarkMode ? 'border-zinc-800/70 text-zinc-400' : 'border-zinc-200/80 text-zinc-600'}`}>
-                            <span>{contactSetting?.meta?.commission_prompt || 'Need a scoped freelance backend build or architecture audit?'} </span>
+                            <span>{contactSetting?.meta?.commission_prompt || t.defaultCommissionPrompt} </span>
                             <Link
-                                href="/commission"
+                                href={commissionHref}
                                 className={`inline-flex items-center gap-1 font-bold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded ${
                                     isDarkMode ? 'text-violet-400 hover:text-violet-300' : 'text-violet-700 hover:text-violet-800'
                                 }`}
                             >
-                                <span>{contactSetting?.meta?.commission_cta || 'Request a Project Quote'}</span>
+                                <span>{contactSetting?.meta?.commission_cta || t.defaultCommissionCta}</span>
                                 <ArrowRight size={13} />
                             </Link>
                         </div>

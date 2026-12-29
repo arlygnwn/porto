@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { sanitizeHttpUrl } from '@/utils/url';
 import { parseDescriptionLines } from '@/utils/text';
+import { useAppContext } from '@/providers/AppProvider';
 import type { ProjectItem } from '@/types/portfolio';
 
 interface ProjectDetailModalProps {
@@ -34,6 +35,8 @@ export default function ProjectDetailModal({
     onNavigateSection,
     isDarkMode
 }: ProjectDetailModalProps) {
+    const { dict } = useAppContext();
+    const t = dict.projectDetail;
     const [isDiagramZoomed, setIsDiagramZoomed] = useState(false);
 
     // Handle escape key only while open
@@ -122,17 +125,17 @@ export default function ProjectDetailModal({
                                         {project.experience_id ? (
                                             <div className={`flex items-center gap-1.5 ${isDarkMode ? 'text-violet-400' : 'text-violet-700'}`}>
                                                 <Briefcase size={13} />
-                                                <span>Professional Project</span>
+                                                <span>{t.professionalProject}</span>
                                             </div>
                                         ) : project.education_id ? (
                                             <div className={`flex items-center gap-1.5 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
                                                 <GraduationCap size={13} />
-                                                <span>Academic Project</span>
+                                                <span>{t.academicProject}</span>
                                             </div>
                                         ) : (
                                             <div className={`flex items-center gap-1.5 ${textMuted}`}>
                                                 <Building2 size={13} />
-                                                <span>Standalone</span>
+                                                <span>{t.standalone}</span>
                                             </div>
                                         )}
                                     </div>
@@ -142,7 +145,7 @@ export default function ProjectDetailModal({
                                     type="button"
                                     onClick={onClose}
                                     className={`p-2 rounded-xl border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${isDarkMode ? 'border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800' : 'border-zinc-200 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'}`}
-                                    aria-label="Close modal"
+                                    aria-label={t.closeModal}
                                 >
                                     <X size={16} />
                                 </button>
@@ -158,7 +161,7 @@ export default function ProjectDetailModal({
                                     <div className="flex items-center gap-2">
                                         <BarChart3 size={15} className={isDarkMode ? 'text-emerald-400' : 'text-emerald-700'} />
                                         <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-emerald-300' : 'text-emerald-800'}`}>
-                                            Quantifiable Impact &amp; Results
+                                            {t.quantifiableImpact}
                                         </h4>
                                     </div>
                                     <div className={`p-4 rounded-xl border text-sm font-semibold leading-relaxed text-left ${
@@ -175,7 +178,7 @@ export default function ProjectDetailModal({
                             {(safeRepoUrl || safeDemoUrl || safeApiDocsUrl || showNdaNotice) && (
                                 <div className="space-y-2.5">
                                     <h4 className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>
-                                        Verification &amp; Endpoints
+                                        {t.verificationAndEndpoints}
                                     </h4>
                                     <div className="flex flex-wrap gap-2">
                                         {safeRepoUrl && (
@@ -190,7 +193,7 @@ export default function ProjectDetailModal({
                                                 }`}
                                             >
                                                 <Code2 size={14} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
-                                                <span>Source Code</span>
+                                                <span>{t.sourceCode}</span>
                                                 <ArrowUpRight size={13} className="opacity-70" />
                                             </a>
                                         )}
@@ -206,7 +209,7 @@ export default function ProjectDetailModal({
                                                 }`}
                                             >
                                                 <BookOpen size={14} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
-                                                <span>API Docs / Swagger</span>
+                                                <span>{t.apiDocsSwagger}</span>
                                                 <ArrowUpRight size={13} className="opacity-70" />
                                             </a>
                                         )}
@@ -222,7 +225,7 @@ export default function ProjectDetailModal({
                                                 }`}
                                             >
                                                 <ExternalLink size={14} />
-                                                <span>Live Demo</span>
+                                                <span>{t.liveDemo}</span>
                                                 <ArrowUpRight size={13} className="opacity-70" />
                                             </a>
                                         )}
@@ -235,7 +238,7 @@ export default function ProjectDetailModal({
                                         }`}>
                                             <Lock size={14} className={`shrink-0 mt-0.5 ${isDarkMode ? 'text-violet-400' : 'text-violet-700'}`} />
                                             <span>
-                                                Proprietary / NDA Enterprise Codebase — Architecture walkthrough and design trade-offs available during technical interview.
+                                                {t.ndaNotice}
                                             </span>
                                         </div>
                                     )}
@@ -245,7 +248,7 @@ export default function ProjectDetailModal({
                             {/* 3. Overview / Problem Statement */}
                             <div className="space-y-2.5">
                                 <h4 className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>
-                                    Overview &amp; Scope
+                                    {t.overviewAndScope}
                                 </h4>
                                 {parsedDetails.bullets.length > 1 ? (
                                     <div className={`text-sm sm:text-[15px] leading-relaxed text-left space-y-2 max-w-prose ${isDarkMode ? 'text-zinc-300' : 'text-zinc-700'}`}>
@@ -269,7 +272,7 @@ export default function ProjectDetailModal({
                                     <div className="flex items-center gap-2">
                                         <Layers size={15} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
                                         <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-300' : 'text-zinc-700'}`}>
-                                            Architecture &amp; Engineering Decisions
+                                            {t.architectureAndDecisions}
                                         </h4>
                                     </div>
                                     <div className={`p-4 rounded-xl border text-sm leading-relaxed text-left ${
@@ -294,7 +297,7 @@ export default function ProjectDetailModal({
                             {safeArchImgUrl && (
                                 <div className="space-y-2">
                                     <h4 className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>
-                                        System Architecture Diagram
+                                        {t.architectureDiagram}
                                     </h4>
                                     <button
                                         type="button"
@@ -311,7 +314,7 @@ export default function ProjectDetailModal({
                                         />
                                         <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/75 text-white text-[11px] font-semibold opacity-85 group-hover:opacity-100 transition-opacity">
                                             <ZoomIn size={12} />
-                                            Zoom
+                                            {t.zoom}
                                         </span>
                                     </button>
                                 </div>
@@ -320,7 +323,7 @@ export default function ProjectDetailModal({
                             {/* 5. Tech Stack */}
                             <div className="space-y-2.5">
                                 <h4 className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>
-                                    Technologies Used
+                                    {t.technologiesUsed}
                                 </h4>
                                 <div className="flex flex-wrap gap-1.5">
                                     {project.tech && project.tech.map((t: string) => (
@@ -356,7 +359,7 @@ export default function ProjectDetailModal({
                                                 : 'bg-violet-50 border-violet-200 text-violet-800 hover:bg-violet-100/80 shadow-xs'
                                         }`}
                                     >
-                                        {project.experience_id ? 'View Career Journey' : 'View Academic Profile'}
+                                        {project.experience_id ? t.viewCareerJourney : t.viewAcademicProfile}
                                     </button>
                                 </div>
                             )}

@@ -4,6 +4,14 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAppContext } from '@/providers/AppProvider';
+import {
+    LOCALE_COOKIE,
+    LOCALES,
+    localizePath,
+    stripLocalePrefix,
+    switchLocalePath,
+    type Locale,
+} from '@/lib/i18n/config';
 
 function resolveMenuIcon(iconKey?: string | null): React.ReactNode {
     switch ((iconKey || '').toLowerCase()) {
@@ -19,6 +27,8 @@ function resolveMenuIcon(iconKey?: string | null): React.ReactNode {
 
 export default function Navbar() {
     const {
+        locale,
+        dict,
         activeSection,
         setActiveSection,
         startManualScroll,
@@ -35,12 +45,26 @@ export default function Navbar() {
     const [scrollProgress, setScrollProgress] = useState(0);
     const isMobileMenuOpen = mobileMenuPath === pathname;
 
+    const basePath = stripLocalePrefix(pathname);
+    const isHomePage = basePath === '/';
+    const homeHref = localizePath('/', locale);
+    const resumeHref = localizePath('/resume', locale);
+
     const closeMobileMenu = () => setMobileMenuPath(null);
+
+    const handleLanguageSwitch = (targetLocale: Locale) => {
+        if (targetLocale === locale) return;
+        closeMobileMenu();
+        document.cookie = `${LOCALE_COOKIE}=${targetLocale}; path=/; max-age=31536000; SameSite=Lax`;
+        const hash = typeof window !== 'undefined' ? window.location.hash : '';
+        router.push(`${switchLocalePath(pathname, targetLocale)}${hash}`);
+    };
 
     const resolvedLinks = navMenus.map((m) => ({
         label: m.label,
         id: m.target_id,
-        path: m.path || undefined,
+        path: m.path ? stripLocalePrefix(m.path) : undefined,
+        localizedPath: m.path ? localizePath(m.path, locale) : undefined,
         description: m.description || undefined,
         icon: resolveMenuIcon(m.icon_key),
     }));
@@ -73,19 +97,19 @@ export default function Navbar() {
     }, [pathname]);
 
     const activeLink = resolvedLinks.find((link) =>
-        link.path ? pathname === link.path : (pathname === '/' && activeSection === link.id)
+        link.path ? basePath === link.path : (isHomePage && activeSection === link.id)
     ) || resolvedLinks[0] || null;
 
-    const handleNavClick = (e: React.MouseEvent, link: { label: string; id: string; path?: string }) => {
+    const handleNavClick = (e: React.MouseEvent, link: { label: string; id: string; path?: string; localizedPath?: string }) => {
         e.preventDefault();
         closeMobileMenu();
 
-        if (link.path) {
-            router.push(link.path);
+        if (link.localizedPath) {
+            router.push(link.localizedPath);
             return;
         }
 
-        if (pathname === '/') {
+        if (isHomePage) {
             startManualScroll(2000);
             setActiveSection(link.id);
             window.history.replaceState(null, "", `#${link.id}`);
@@ -93,7 +117,7 @@ export default function Navbar() {
         } else {
             startManualScroll(2000);
             setActiveSection(link.id);
-            router.push(`/#${link.id}`);
+            router.push(`${homeHref}#${link.id}`);
         }
     };
 
@@ -107,8 +131,8 @@ export default function Navbar() {
 
     const handleOpenQuickView = () => {
         closeMobileMenu();
-        if (pathname !== '/') {
-            router.push('/');
+        if (!isHomePage) {
+            router.push(homeHref);
         }
         setIsRecruiterModalOpen(true);
     };
@@ -119,11 +143,11 @@ export default function Navbar() {
                 {/* Mobile Left: Compact Brand + Current Section Indicator */}
                 <div className="flex md:hidden items-center gap-2 min-w-0">
                     <Link
-                        href="/#home"
+                        href={`${homeHref}#home`}
                         onClick={handleBrandClick}
                         className={`font-display font-extrabold text-sm tracking-tight shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded ${isDarkMode ? 'text-zinc-100' : 'text-zinc-900'}`}
                     >
-                        {brandName || 'Portfolio'}
+                        {brandName || dict.nav.portfolioFallback}
                     </Link>
                     {activeLink && (
                         <>
@@ -138,12 +162,12 @@ export default function Navbar() {
                 {/* Desktop Left Brand Mark */}
                 <div className="hidden md:flex flex-1 items-center">
                     <Link
-                        href="/#home"
+                        href={`${homeHref}#home`}
                         onClick={handleBrandClick}
                         className="inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded-lg px-1 py-0.5"
                     >
                         <span className={`font-display font-extrabold text-sm tracking-tight ${isDarkMode ? 'text-zinc-100' : 'text-zinc-900'}`}>
-                            {brandName || 'Portfolio'}
+                            {brandName || dict.nav.portfolioFallback}
                         </span>
                         {brandTag && (
                             <span className={`font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
@@ -161,13 +185,13 @@ export default function Navbar() {
                 {resolvedLinks.length > 0 && (
                     <div className="relative isolate hidden md:flex gap-1">
                         {resolvedLinks.map((link) => {
-                            const isActive = link.path ? pathname === link.path : (pathname === '/' && activeSection === link.id);
+                            const isActive = link.path ? basePath === link.path : (isHomePage && activeSection === link.id);
 
                             return (
                                 <a
                                     key={link.id}
                                     id={`nav-link-${link.id}`}
-                                    href={link.path ? link.path : (pathname === '/' ? `#${link.id}` : `/#${link.id}`)}
+                                    href={link.localizedPath ? link.localizedPath : (isHomePage ? `#${link.id}` : `${homeHref}#${link.id}`)}
                                     title={link.description}
                                     onClick={(e) => handleNavClick(e, link)}
                                     className={`relative flex items-center px-3 py-2 rounded-lg text-xs font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${isActive
@@ -196,7 +220,7 @@ export default function Navbar() {
                 {/* Right Side Actions */}
                 <div className="flex md:flex-1 justify-end items-center gap-1.5 sm:gap-2">
                     {/* Persistent 60s Recruiter Brief Trigger */}
-                    {pathname === '/' && (
+                    {isHomePage && (
                         <button
                             type="button"
                             onClick={handleOpenQuickView}
@@ -205,17 +229,17 @@ export default function Navbar() {
                                     ? 'bg-zinc-900 border-zinc-800 text-zinc-200 hover:border-violet-500/50 hover:text-white'
                                     : 'bg-white border-zinc-200 text-zinc-700 hover:border-violet-600/40 hover:text-zinc-950'
                             }`}
-                            aria-label="Open 60-second recruiter brief"
-                            title="Open 60-second recruiter brief"
+                            aria-label={dict.nav.quickBriefAria}
+                            title={dict.nav.quickBriefAria}
                         >
                             <Sparkles size={13} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
-                            <span className="hidden sm:inline">60s Brief</span>
+                            <span className="hidden sm:inline">{dict.nav.quickBriefShort}</span>
                         </button>
                     )}
 
                     {/* Resume CTA Button */}
                     <a
-                        href="/resume"
+                        href={resumeHref}
                         target="_blank"
                         rel="noopener noreferrer"
                         className={`flex items-center gap-1.5 px-2.5 py-1.5 md:px-3 rounded-xl text-[11px] md:text-xs font-bold transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 text-white ${
@@ -223,20 +247,54 @@ export default function Navbar() {
                                 ? 'bg-violet-600 hover:bg-violet-500'
                                 : 'bg-violet-700 hover:bg-violet-600'
                         }`}
-                        aria-label="Preview & Download Resume (PDF)"
-                        title="Preview & Download Resume (PDF)"
+                        aria-label={dict.nav.resumeAria}
+                        title={dict.nav.resumeAria}
                     >
                         <FileText size={13} />
-                        <span className="md:hidden">CV</span>
-                        <span className="hidden md:inline">Resume</span>
+                        <span className="md:hidden">{dict.nav.cv}</span>
+                        <span className="hidden md:inline">{dict.nav.resume}</span>
                     </a>
+
+                    {/* Language Switcher (EN / ID) */}
+                    <div
+                        role="group"
+                        aria-label={dict.nav.switchLanguageAria}
+                        className={`inline-flex items-center p-0.5 rounded-xl border font-mono text-[11px] font-bold ${
+                            isDarkMode
+                                ? 'bg-zinc-900 border-zinc-800'
+                                : 'bg-zinc-100 border-zinc-300'
+                        }`}
+                    >
+                        {LOCALES.map((loc) => {
+                            const isCurrent = locale === loc;
+                            return (
+                                <button
+                                    key={loc}
+                                    type="button"
+                                    onClick={() => handleLanguageSwitch(loc)}
+                                    aria-pressed={isCurrent}
+                                    className={`px-1.5 sm:px-2 py-1 rounded-lg uppercase transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                                        isCurrent
+                                            ? (isDarkMode
+                                                ? 'bg-violet-600 text-white'
+                                                : 'bg-violet-700 text-white')
+                                            : (isDarkMode
+                                                ? 'text-zinc-400 hover:text-zinc-100'
+                                                : 'text-zinc-600 hover:text-zinc-900')
+                                    }`}
+                                >
+                                    {loc}
+                                </button>
+                            );
+                        })}
+                    </div>
 
                     {/* Theme Toggle Button */}
                     <button
                         type="button"
                         onClick={() => setIsDarkMode(!isDarkMode)}
                         className={`p-1.5 md:p-2 rounded-xl border cursor-pointer transition-colors active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${isDarkMode ? 'bg-zinc-900 border-zinc-800 text-violet-300 hover:border-zinc-700' : 'bg-zinc-100 border-zinc-300 text-zinc-800 hover:bg-zinc-200/70'}`}
-                        aria-label={isDarkMode ? "Switch to light theme" : "Switch to dark theme"}
+                        aria-label={isDarkMode ? dict.nav.switchToLight : dict.nav.switchToDark}
                     >
                         {isDarkMode ? <Sun size={14} /> : <Moon size={14} />}
                     </button>
@@ -251,7 +309,7 @@ export default function Navbar() {
                                     ? (isDarkMode ? 'bg-violet-950/70 border-violet-700/60 text-violet-300' : 'bg-violet-50 border-violet-300 text-violet-800')
                                     : (isDarkMode ? 'bg-zinc-900 border-zinc-800 text-zinc-300' : 'bg-white border-zinc-200 text-zinc-700')
                             }`}
-                            aria-label="Toggle navigation menu"
+                            aria-label={dict.nav.toggleMenu}
                             aria-expanded={isMobileMenuOpen}
                         >
                             {isMobileMenuOpen ? <X size={16} /> : <Menu size={16} />}
@@ -280,11 +338,11 @@ export default function Navbar() {
                     >
                         <div className="px-3 py-2.5 flex flex-col gap-1">
                             {resolvedLinks.map((link) => {
-                                const isActive = link.path ? pathname === link.path : (pathname === '/' && activeSection === link.id);
+                                const isActive = link.path ? basePath === link.path : (isHomePage && activeSection === link.id);
                                 return (
                                     <a
                                         key={link.id}
-                                        href={link.path ? link.path : (pathname === '/' ? `#${link.id}` : `/#${link.id}`)}
+                                        href={link.localizedPath ? link.localizedPath : (isHomePage ? `#${link.id}` : `${homeHref}#${link.id}`)}
                                         title={link.description}
                                         onClick={(e) => handleNavClick(e, link)}
                                         className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-colors ${

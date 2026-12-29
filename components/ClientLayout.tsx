@@ -3,6 +3,7 @@
 import React from 'react';
 import { usePathname } from 'next/navigation';
 import { useAppContext } from '@/providers/AppProvider';
+import { stripLocalePrefix } from '@/lib/i18n/config';
 import Navbar from '@/components/Navbar';
 
 /**
@@ -13,9 +14,9 @@ import Navbar from '@/components/Navbar';
  * the global Navbar or background effects to prevent toolbar overlap.
  */
 export default function ClientLayout({ children }: { children: React.ReactNode }) {
-    const { isDarkMode } = useAppContext();
+    const { isDarkMode, dict } = useAppContext();
     const pathname = usePathname();
-    const isResumePage = Boolean(pathname?.startsWith('/resume'));
+    const isResumePage = stripLocalePrefix(pathname).startsWith('/resume');
 
     // Dedicated document views (like /resume) provide their own toolbar and layout
     if (isResumePage) {
@@ -41,7 +42,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
                 }}
                 className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-70 focus:px-4 focus:py-2 focus:rounded-xl focus:bg-violet-700 focus:text-white focus:text-xs focus:font-bold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-violet-400 cursor-pointer"
             >
-                Skip to main content
+                {dict.layout.skipToMain}
             </button>
 
             {/* Persistent Navigation Bar */}

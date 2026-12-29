@@ -1,6 +1,8 @@
 import React from 'react';
 import { FileDown, Sparkles, Mail, MapPin, Briefcase, Clock } from 'lucide-react';
 import { extractProfileLinks, resolveCandidateNames, selectPrioritizedBackendSkills } from '@/utils/text';
+import { useAppContext } from '@/providers/AppProvider';
+import { localizePath } from '@/lib/i18n/config';
 import type { ProfileData, SiteSettingItem, SkillItem } from '@/types/portfolio';
 
 function GithubSvg({ className = "w-4 h-4" }: { className?: string }) {
@@ -39,15 +41,17 @@ export default function Hero({
     onOpenRecruiterModal,
     onSkillClick
 }: HeroProps) {
+    const { locale, dict } = useAppContext();
+    const t = dict.hero;
     const textMuted = isDarkMode ? 'text-zinc-400' : 'text-zinc-600';
-    const resumeHref = '/resume';
+    const resumeHref = localizePath('/resume', locale);
     const availabilityText =
         myProfile?.current_status ||
         myProfile?.availability ||
-        'Open to Backend Developer Roles';
+        t.defaultAvailability;
 
     const { fullName, shortName, hasDistinctShortName } = resolveCandidateNames(myProfile, 'Arly');
-    const candidateRole = myProfile?.job || 'Backend Developer';
+    const candidateRole = myProfile?.job || t.defaultRole;
     const locationText = myProfile?.location || 'Indonesia';
     const workModeText = myProfile?.work_mode || 'Remote / Hybrid';
     const noticePeriodText = myProfile?.notice_period || null;
@@ -85,13 +89,13 @@ export default function Hero({
 
                 {/* Instant-Readable Value Proposition (t = 0ms) */}
                 <h1 className={`text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.08] ${isDarkMode ? 'text-zinc-50' : 'text-zinc-900'}`}>
-                    {heroSetting?.title || 'Building reliable backend systems & scalable APIs.'}
+                    {heroSetting?.title || t.defaultTitle}
                 </h1>
 
                 <p className={`text-sm sm:text-base lg:text-lg max-w-2xl mx-auto leading-relaxed font-normal ${textMuted}`}>
                     {myProfile?.summary?.trim() ||
                         heroSetting?.subtitle ||
-                        'Backend Developer focused on clean, maintainable server-side architecture, relational databases, and automated DevOps pipelines.'}
+                        t.defaultSubtitle}
                 </p>
 
                 {/* Clean Inline Metadata Strip (Typography over Pill Boxes) */}
@@ -99,7 +103,7 @@ export default function Hero({
                     {totalExperienceLabel && (
                         <span className="inline-flex items-center gap-1.5">
                             <Briefcase size={14} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
-                            <span>{totalExperienceLabel} Exp</span>
+                            <span>{totalExperienceLabel} {t.expSuffix}</span>
                         </span>
                     )}
                     {totalExperienceLabel && <span className={isDarkMode ? 'text-zinc-700' : 'text-zinc-300'} aria-hidden="true">·</span>}
@@ -122,7 +126,7 @@ export default function Hero({
                 {coreSkills.length > 0 && (
                     <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 pt-0.5">
                         <span className={`hidden sm:inline text-xs font-medium mr-1 ${textMuted}`}>
-                            Core Stack:
+                            {t.coreStack}
                         </span>
                         {coreSkills.map((skill) => (
                             <button
@@ -134,7 +138,7 @@ export default function Hero({
                                         ? 'bg-violet-500/10 border-violet-500/25 text-violet-300 hover:bg-violet-500/20 hover:border-violet-400/50'
                                         : 'bg-violet-50 border-violet-200 text-violet-800 hover:bg-violet-100 hover:border-violet-300'
                                 }`}
-                                title={`Filter projects using ${skill.skill_nm}`}
+                                title={`${t.filterProjectsTitle} ${skill.skill_nm}`}
                             >
                                 {skill.skill_nm}
                             </button>
@@ -153,10 +157,10 @@ export default function Hero({
                                 ? 'bg-violet-600 hover:bg-violet-500 focus-visible:ring-offset-zinc-950'
                                 : 'bg-violet-700 hover:bg-violet-600 focus-visible:ring-offset-zinc-50'
                         }`}
-                        aria-label="Download CV or Resume (PDF)"
+                        aria-label={t.downloadCvAria}
                     >
                         <FileDown size={15} />
-                        <span>Download CV (PDF)</span>
+                        <span>{t.downloadCv}</span>
                     </a>
 
                     {onOpenRecruiterModal && (
@@ -170,7 +174,7 @@ export default function Hero({
                             }`}
                         >
                             <Sparkles size={15} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
-                            <span>Recruiter 60s View</span>
+                            <span>{t.recruiterView}</span>
                         </button>
                     )}
                 </div>

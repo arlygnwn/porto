@@ -14,6 +14,8 @@ import {
 import ScrollReveal from '../ScrollReveal';
 import { sanitizeHttpUrl } from '@/utils/url';
 import { getBackendCategoryPriority } from '@/utils/text';
+import { useAppContext } from '@/providers/AppProvider';
+import type { Dictionary } from '@/lib/i18n/dictionaries';
 import type { SiteSettingItem, SkillItem } from '@/types/portfolio';
 
 interface SkillDisplayItem extends SkillItem {
@@ -62,6 +64,7 @@ interface SkillCardProps {
     skillProjectCounts: Record<string, number>;
     handleSkillClick: (skillName: string) => void;
     delay: number;
+    t: Dictionary['skills'];
 }
 
 const SkillCard = ({
@@ -71,7 +74,8 @@ const SkillCard = ({
     isDarkMode,
     skillProjectCounts,
     handleSkillClick,
-    delay
+    delay,
+    t
 }: SkillCardProps) => {
     return (
         <ScrollReveal
@@ -103,7 +107,7 @@ const SkillCard = ({
                             type="button"
                             key={skill.id || skill.skill_nm}
                             onClick={() => handleSkillClick(skill.skill_nm)}
-                            title={count > 0 ? `Click to view ${count} project${count === 1 ? '' : 's'} using ${skill.skill_nm}` : `Filter projects by ${skill.skill_nm}`}
+                            title={count > 0 ? `${t.clickToViewPrefix} ${count} ${count === 1 ? t.projectSingular : t.projectPlural} ${t.usingConnector} ${skill.skill_nm}` : `${t.filterByPrefix} ${skill.skill_nm}`}
                             className={`border px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer
                                 transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500
                                 ${isCore
@@ -154,13 +158,15 @@ export default function Skills({
     sectionSetting,
     handleSkillClick
 }: SkillsProps) {
+    const { dict } = useAppContext();
+    const t = dict.skills;
     const textMuted = isDarkMode ? 'text-zinc-400' : 'text-zinc-600';
 
     // Group skills by category and sort Backend -> Databases -> DevOps -> Networking -> Other
     const orderedGroups = useMemo(() => {
         const groups: Record<string, { icon: React.ReactNode; items: SkillDisplayItem[] }> = {};
         skills.forEach(skill => {
-            const category = skill.services || 'Other Skills';
+            const category = skill.services || t.otherSkills;
             if (!groups[category]) {
                 groups[category] = { icon: getCategoryIcon(category, 18), items: [] };
             }
@@ -192,7 +198,7 @@ export default function Skills({
             const diff = getBackendCategoryPriority(catA) - getBackendCategoryPriority(catB);
             return diff !== 0 ? diff : catA.localeCompare(catB);
         });
-    }, [skills, skillProjectCounts]);
+    }, [skills, skillProjectCounts, t.otherSkills]);
 
     return (
         <section id="skills" className="w-full flex flex-col justify-center px-4 sm:px-6 lg:px-8 py-14 sm:py-20 lg:py-24 relative overflow-hidden">
@@ -200,7 +206,7 @@ export default function Skills({
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                     <div>
                         <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${isDarkMode ? 'text-zinc-50' : 'text-zinc-900'}`}>
-                            {sectionSetting?.title || 'Technical Skills'}
+                            {sectionSetting?.title || t.defaultTitle}
                         </h2>
                         <div className={`h-1 w-14 sm:w-16 mt-3 rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
                         {sectionSetting?.subtitle && (
@@ -214,11 +220,11 @@ export default function Skills({
                     <div className={`flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium ${textMuted}`}>
                         <span className="inline-flex items-center gap-1.5">
                             <span className="w-2 h-2 rounded-full bg-violet-500" aria-hidden="true" />
-                            <span>Core Production Stack</span>
+                            <span>{t.coreProductionStack}</span>
                         </span>
                         <span className="inline-flex items-center gap-1.5">
                             <span className={`font-mono text-[11px] px-1.5 py-0.5 rounded-md ${isDarkMode ? 'bg-zinc-800 text-zinc-300' : 'bg-zinc-200/80 text-zinc-700'}`}>3</span>
-                            <span>Projects Using Tech</span>
+                            <span>{t.projectsUsingTech}</span>
                         </span>
                     </div>
                 </div>
@@ -237,12 +243,13 @@ export default function Skills({
                                 skillProjectCounts={skillProjectCounts}
                                 handleSkillClick={handleSkillClick}
                                 delay={idx * 40}
+                                t={t}
                             />
                         ))}
                     </div>
                 ) : (
                     <div className={`border border-dashed rounded-2xl p-12 text-center font-sans text-sm w-full ${isDarkMode ? 'bg-zinc-900/60 border-zinc-800 text-zinc-400' : 'bg-white border-zinc-200 text-zinc-600'}`}>
-                        No skills found.
+                        {t.empty}
                     </div>
                 )}
             </div>

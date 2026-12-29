@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { FolderGit2, Briefcase, MapPin, CheckCircle2, ArrowUpRight, ChevronDown, ChevronUp } from 'lucide-react';
 import ScrollReveal from '../ScrollReveal';
 import { parseDescriptionLines } from '@/utils/text';
+import { useAppContext } from '@/providers/AppProvider';
 import type { ExperienceItem, ProjectItem, SiteSettingItem } from '@/types/portfolio';
 
 interface ExperienceProps {
@@ -21,6 +22,8 @@ export default function Experience({
     sectionSetting,
     handleProjectClick
 }: ExperienceProps) {
+    const { dict } = useAppContext();
+    const t = dict.experience;
     const textMuted = isDarkMode ? 'text-zinc-400' : 'text-zinc-600';
     const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
@@ -46,7 +49,7 @@ export default function Experience({
             <div className="w-full max-w-6xl mx-auto mb-8 sm:mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4 sm:gap-6 relative z-10">
                 <ScrollReveal>
                     <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${isDarkMode ? 'text-zinc-50' : 'text-zinc-900'}`}>
-                        {sectionSetting?.title || 'Professional Experience'}
+                        {sectionSetting?.title || t.defaultTitle}
                     </h2>
                     <div className={`h-1 w-14 sm:w-16 mt-3 rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
                     {sectionSetting?.subtitle && (
@@ -64,11 +67,11 @@ export default function Experience({
                     }`}>
                         <Briefcase size={14} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
                         <span>
-                            {totalExperienceLabel ? `${totalExperienceLabel} Experience` : 'Career Track'}
+                            {totalExperienceLabel ? `${totalExperienceLabel} ${t.experienceSuffix}` : t.careerTrack}
                         </span>
                         <span className={isDarkMode ? 'text-zinc-600' : 'text-zinc-300'}>·</span>
                         <span className={textMuted}>
-                            {experiences.length} {experiences.length === 1 ? 'Role' : 'Roles'}
+                            {experiences.length} {experiences.length === 1 ? t.roleSingular : t.rolePlural}
                         </span>
                     </div>
                 )}
@@ -157,7 +160,7 @@ export default function Experience({
                                                                 ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400'
                                                                 : 'bg-emerald-50 border-emerald-200 text-emerald-700'
                                                         }`}>
-                                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Current
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> {t.current}
                                                         </div>
                                                     )}
                                                 </div>
@@ -191,9 +194,9 @@ export default function Experience({
                                                                 }`}
                                                             >
                                                                 {isExpanded ? (
-                                                                    <><span>Show less</span><ChevronUp size={14} /></>
+                                                                    <><span>{t.showLess}</span><ChevronUp size={14} /></>
                                                                 ) : (
-                                                                    <><span>Show more</span><ChevronDown size={14} /></>
+                                                                    <><span>{t.showMore}</span><ChevronDown size={14} /></>
                                                                 )}
                                                             </button>
                                                         )}
@@ -205,7 +208,7 @@ export default function Experience({
                                             {hasExplicitAchievements && (
                                                 <div className={`space-y-2 border-l-2 pl-3.5 py-0.5 ${isDarkMode ? 'border-emerald-500/45' : 'border-emerald-600/45'}`}>
                                                     <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-emerald-400' : 'text-emerald-800'}`}>
-                                                        Key Accomplishments
+                                                        {t.keyAccomplishments}
                                                     </h4>
                                                     <ul className={`space-y-1.5 text-sm sm:text-[15px] leading-relaxed text-left max-w-prose ${isDarkMode ? 'text-zinc-300' : 'text-zinc-700'}`}>
                                                         {explicitAchievements.map((item, i) => (
@@ -241,7 +244,7 @@ export default function Experience({
                                                     {exp.linkedProjects && exp.linkedProjects.length > 0 && (
                                                         <div className="flex flex-wrap items-center gap-2">
                                                             <span className={`text-[11px] font-bold uppercase tracking-wider ${textMuted}`}>
-                                                                Systems Delivered:
+                                                                {t.systemsDelivered}
                                                             </span>
                                                             {exp.linkedProjects.map((pid: string) => (
                                                                 <button
@@ -256,7 +259,7 @@ export default function Experience({
                                                                 >
                                                                     <FolderGit2 size={12} />
                                                                     <span className="truncate max-w-[14rem]">
-                                                                        {projectLibrary.find(p => p.id === pid)?.name || "Project"}
+                                                                        {projectLibrary.find(p => p.id === pid)?.name || t.projectFallback}
                                                                     </span>
                                                                     <ArrowUpRight size={12} className="opacity-70 shrink-0" />
                                                                 </button>
@@ -273,7 +276,7 @@ export default function Experience({
                     </div>
                 ) : (
                     <div className={`border border-dashed rounded-2xl p-12 text-center text-sm ${textMuted} ${isDarkMode ? 'border-zinc-800' : 'border-zinc-200'}`}>
-                        No experience records found.
+                        {t.empty}
                     </div>
                 )}
             </div>

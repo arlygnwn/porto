@@ -18,6 +18,7 @@ import {
 import { formatDatePeriod } from '@/utils/date';
 import { sanitizeHttpUrl } from '@/utils/url';
 import { resolveCandidateNames } from '@/utils/text';
+import { useAppContext } from '@/providers/AppProvider';
 import ScrollReveal from '../ScrollReveal';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { CertificationItem, EducationItem, EngineeringPrincipleItem, ProfileData, ProjectItem, SiteSettingItem } from '@/types/portfolio';
@@ -62,6 +63,8 @@ export default function Profile({
     projectLibrary,
     handleProjectClick,
 }: ProfileProps) {
+    const { locale, dict } = useAppContext();
+    const t = dict.profile;
     const [imgError, setImgError] = useState(false);
     const [isPhotoOpen, setIsPhotoOpen] = useState(false);
     const textMuted = isDarkMode ? 'text-zinc-400' : 'text-zinc-600';
@@ -84,8 +87,8 @@ export default function Profile({
     const profPicUrl = !imgError ? resolveProfilePicUrl(myProfile?.prof_pic) : null;
     const profileDescription = typeof myProfile?.description === 'string' ? myProfile.description.trim() : '';
     const roleFocus = myProfile?.open_to_roles || myProfile?.job || 'Backend Developer';
-    const availability = myProfile?.current_status || myProfile?.availability || 'Open to Backend Developer Roles';
-    const noticePeriod = myProfile?.notice_period || 'Flexible / Discuss';
+    const availability = myProfile?.current_status || myProfile?.availability || t.defaultAvailability;
+    const noticePeriod = myProfile?.notice_period || t.defaultNoticePeriod;
 
     const cardSurface = isDarkMode
         ? 'bg-zinc-900/80 border-zinc-800/80 hover:border-violet-500/35'
@@ -98,7 +101,7 @@ export default function Profile({
 
             <ScrollReveal className="w-full max-w-6xl mx-auto mb-8 sm:mb-12 relative z-10">
                 <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${isDarkMode ? 'text-zinc-50' : 'text-zinc-900'}`}>
-                    {sectionSetting?.title || 'About & Credentials'}
+                    {sectionSetting?.title || t.defaultTitle}
                 </h2>
                 <div className={`h-1 w-14 sm:w-16 mt-3 rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
             </ScrollReveal>
@@ -118,7 +121,7 @@ export default function Profile({
                                         <button
                                             type="button"
                                             onClick={() => setIsPhotoOpen(true)}
-                                            aria-label="View profile picture"
+                                            aria-label={t.viewPhotoAria}
                                             className={`group relative w-20 h-20 sm:w-28 sm:h-28 rounded-[0.9rem] overflow-hidden flex items-center justify-center cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${isDarkMode ? 'bg-zinc-900' : 'bg-white'}`}
                                         >
                                             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -154,7 +157,7 @@ export default function Profile({
                                                     ? 'bg-violet-500/10 border-violet-500/25 text-violet-300'
                                                     : 'bg-violet-50 border-violet-200 text-violet-800'
                                             }`}>
-                                                Known as {shortName}
+                                                {t.knownAs} {shortName}
                                             </span>
                                         )}
                                     </div>
@@ -194,7 +197,7 @@ export default function Profile({
 
                         <div className="space-y-3">
                             <h4 className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>
-                                Hiring Snapshot
+                                {t.hiringSnapshot}
                             </h4>
                             <div className="space-y-2 text-xs">
                                 <div className={`flex items-center gap-2 font-semibold ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
@@ -207,7 +210,7 @@ export default function Profile({
                                 </div>
                                 <div className={`flex items-center gap-2 ${textMuted}`}>
                                     <Clock size={13} className={`shrink-0 ${isDarkMode ? 'text-violet-400' : 'text-violet-700'}`} />
-                                    <span>Notice: {noticePeriod}</span>
+                                    <span>{t.noticePrefix} {noticePeriod}</span>
                                 </div>
                             </div>
                         </div>
@@ -215,7 +218,7 @@ export default function Profile({
                         {engineeringPrinciples.length > 0 && (
                             <div className={`pt-4 border-t space-y-3 ${isDarkMode ? 'border-zinc-800/70' : 'border-zinc-200/80'}`}>
                                 <h4 className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>
-                                    Engineering Approach
+                                    {t.engineeringApproach}
                                 </h4>
                                 <ul className="space-y-2.5">
                                     {engineeringPrinciples.map((principle) => (
@@ -243,7 +246,7 @@ export default function Profile({
                                 <GraduationCap size={18} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
                             </div>
                             <h4 className={`text-lg sm:text-2xl font-bold tracking-tight ${isDarkMode ? 'text-zinc-50' : 'text-zinc-900'}`}>
-                                {certifications.length > 0 ? 'Education & Certifications' : 'Education & Academics'}
+                                {certifications.length > 0 ? t.educationAndCertifications : t.educationAndAcademics}
                             </h4>
                         </div>
 
@@ -260,14 +263,14 @@ export default function Profile({
                                         <div className="space-y-2">
                                             <div className="flex items-start justify-between gap-2 font-mono">
                                                 <span className={`text-[11px] font-bold tracking-wider uppercase border px-2.5 py-0.5 rounded-full truncate ${isDarkMode ? 'text-violet-300 bg-violet-500/10 border-violet-500/25' : 'text-violet-800 bg-violet-50 border-violet-200'}`}>
-                                                    {formatDatePeriod(edu.start_date)} — {formatDatePeriod(edu.end_date)}
+                                                    {formatDatePeriod(edu.start_date, locale)} — {formatDatePeriod(edu.end_date, locale)}
                                                 </span>
-                                                {edu.gpa && <span className={`text-xs font-bold ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>GPA: {edu.gpa}</span>}
+                                                {edu.gpa && <span className={`text-xs font-bold ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>{t.gpaLabel} {edu.gpa}</span>}
                                             </div>
 
                                             <div>
                                                 <h5 className={`text-base sm:text-lg font-bold tracking-tight leading-snug ${isDarkMode ? 'text-zinc-50' : 'text-zinc-900'}`}>
-                                                    {edu.degree} in {edu.field_of_study}
+                                                    {edu.degree} {t.degreeConnector} {edu.field_of_study}
                                                 </h5>
                                                 <p className={`text-xs sm:text-sm font-bold mt-1 uppercase tracking-wider ${isDarkMode ? 'text-violet-400' : 'text-violet-700'}`}>
                                                     {edu.institution}
@@ -294,7 +297,7 @@ export default function Profile({
                                                         className={`text-[11px] font-bold uppercase tracking-wider border px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${isDarkMode ? 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:bg-violet-500/20 hover:text-violet-300' : 'bg-white border-zinc-200 text-zinc-700 hover:bg-violet-50 hover:text-violet-800'}`}
                                                     >
                                                         <FolderGit2 size={12} />
-                                                        <span className="truncate max-w-48">{projectLibrary.find(p => p.id === pid)?.name || "Project"}</span>
+                                                        <span className="truncate max-w-48">{projectLibrary.find(p => p.id === pid)?.name || t.projectFallback}</span>
                                                     </button>
                                                 ))}
                                             </div>
@@ -303,7 +306,7 @@ export default function Profile({
                                 ))
                             ) : (
                                 <div className={`col-span-full p-8 border border-dashed rounded-2xl text-sm font-sans text-center ${textMuted}`}>
-                                    No academic records found.
+                                    {t.noAcademicRecords}
                                 </div>
                             )}
                         </div>
@@ -314,7 +317,7 @@ export default function Profile({
                                 <div className="flex items-center gap-2">
                                     <Award size={16} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
                                     <h5 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-300' : 'text-zinc-700'}`}>
-                                        Licenses &amp; Certifications
+                                        {t.licensesAndCertifications}
                                     </h5>
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
@@ -337,7 +340,7 @@ export default function Profile({
                                                         {cert.issuer}
                                                     </p>
                                                     <div className={`flex flex-wrap items-center gap-2 text-xs font-mono ${textMuted}`}>
-                                                        {cert.issued_date && <span>{formatDatePeriod(cert.issued_date)}</span>}
+                                                        {cert.issued_date && <span>{formatDatePeriod(cert.issued_date, locale)}</span>}
                                                         {cert.credential_id && <span>ID: {cert.credential_id}</span>}
                                                     </div>
                                                 </div>
@@ -350,7 +353,7 @@ export default function Profile({
                                                             isDarkMode ? 'text-violet-400' : 'text-violet-700'
                                                         }`}
                                                     >
-                                                        <span>Verify Credential</span>
+                                                        <span>{t.verifyCredential}</span>
                                                         <ArrowUpRight size={13} />
                                                     </a>
                                                 )}
@@ -377,7 +380,7 @@ export default function Profile({
                         <motion.div
                             role="dialog"
                             aria-modal="true"
-                            aria-label={`${myProfile?.name || 'Developer'} profile picture`}
+                            aria-label={`${myProfile?.name || 'Developer'} ${t.profilePictureSuffix}`}
                             initial={{ scale: 0.95, opacity: 0, y: 8 }}
                             animate={{ scale: 1, opacity: 1, y: 0 }}
                             exit={{ scale: 0.95, opacity: 0, y: 8 }}
@@ -392,11 +395,11 @@ export default function Profile({
                                 <button
                                     type="button"
                                     onClick={() => setIsPhotoOpen(false)}
-                                    aria-label="Close profile picture"
+                                    aria-label={t.closePhotoAria}
                                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-medium text-white backdrop-blur-md transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
                                 >
                                     <X size={14} />
-                                    <span>Close</span>
+                                    <span>{t.close}</span>
                                 </button>
                             </div>
                             {/* eslint-disable-next-line @next/next/no-img-element */}

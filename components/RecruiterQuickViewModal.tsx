@@ -16,6 +16,8 @@ import {
     Calendar
 } from 'lucide-react';
 import { copyTextToClipboard, extractProfileLinks, resolveCandidateNames, selectPrioritizedBackendSkills } from '@/utils/text';
+import { useAppContext } from '@/providers/AppProvider';
+import { localizePath } from '@/lib/i18n/config';
 import type { EducationItem, ExperienceItem, ProfileData, ProjectItem, SkillItem } from '@/types/portfolio';
 
 function GithubSvg({ className = "w-3.5 h-3.5" }: { className?: string }) {
@@ -59,6 +61,8 @@ export default function RecruiterQuickViewModal({
     totalExperienceLabel,
     onProjectClick
 }: RecruiterQuickViewModalProps) {
+    const { locale, dict } = useAppContext();
+    const t = dict.recruiterModal;
     const [copiedEmail, setCopiedEmail] = useState(false);
     const [copiedBrief, setCopiedBrief] = useState(false);
 
@@ -72,7 +76,7 @@ export default function RecruiterQuickViewModal({
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isOpen, onClose]);
 
-    const resumeHref = '/resume';
+    const resumeHref = localizePath('/resume', locale);
     const links = extractProfileLinks(myProfile);
     const { fullName, shortName, hasDistinctShortName } = resolveCandidateNames(myProfile, 'Arly');
     const email = links.email || myProfile?.email || '';
@@ -108,20 +112,20 @@ export default function RecruiterQuickViewModal({
 
         const origin = typeof window !== 'undefined' ? window.location.origin : 'https://arly.tigaempat.com';
         const briefLines = [
-            `Candidate: ${fullName}${hasDistinctShortName ? ` (Preferred: ${shortName})` : ''} — ${myProfile?.job || 'Backend Developer'}`,
-            totalExperienceLabel ? `Experience: ${totalExperienceLabel}` : null,
-            `Location / Mode: ${myProfile?.location || 'Indonesia'}${myProfile?.work_mode ? ` (${myProfile.work_mode})` : ''}`,
-            `Status: ${myProfile?.current_status || myProfile?.availability || 'Open to Backend Developer Roles'}`,
-            myProfile?.notice_period ? `Notice Period: ${myProfile.notice_period}` : null,
-            topSkills.length > 0 ? `Core Backend Stack: ${topSkills.map((s) => s.skill_nm).join(', ')}` : null,
+            `${t.briefCandidate}: ${fullName}${hasDistinctShortName ? ` (${t.briefPreferred}: ${shortName})` : ''} — ${myProfile?.job || 'Backend Developer'}`,
+            totalExperienceLabel ? `${t.briefExperience}: ${totalExperienceLabel}` : null,
+            `${t.briefLocationMode}: ${myProfile?.location || 'Indonesia'}${myProfile?.work_mode ? ` (${myProfile.work_mode})` : ''}`,
+            `${t.briefStatus}: ${myProfile?.current_status || myProfile?.availability || dict.hero.defaultAvailability}`,
+            myProfile?.notice_period ? `${t.briefNoticePeriod}: ${myProfile.notice_period}` : null,
+            topSkills.length > 0 ? `${t.briefCoreStack}: ${topSkills.map((s) => s.skill_nm).join(', ')}` : null,
             recentExperiences.length > 0
-                ? `Recent Role: ${recentExperiences[0].role} at ${recentExperiences[0].company} (${recentExperiences[0].period})`
+                ? `${t.briefRecentRole}: ${recentExperiences[0].role} ${t.briefAt} ${recentExperiences[0].company} (${recentExperiences[0].period})`
                 : null,
             topProjects.length > 0
-                ? `Key Projects: ${topProjects.map((p) => `${p.name}${p.metrics ? ` [${p.metrics}]` : ''}`).join(' | ')}`
+                ? `${t.briefKeyProjects}: ${topProjects.map((p) => `${p.name}${p.metrics ? ` [${p.metrics}]` : ''}`).join(' | ')}`
                 : null,
-            `Portfolio: ${origin}`,
-            `Resume (PDF): ${origin}/resume`,
+            `${t.briefPortfolio}: ${origin}${localizePath('/', locale)}`,
+            `${t.briefResume}: ${origin}${resumeHref}`,
             email ? `Email: ${email}` : null,
             links.github ? `GitHub: ${links.github}` : null,
             links.linkedin ? `LinkedIn: ${links.linkedin}` : null,
@@ -174,7 +178,7 @@ export default function RecruiterQuickViewModal({
                                         : 'bg-violet-50 border-violet-200 text-violet-700'
                                 }`}>
                                     <Sparkles size={12} />
-                                    Recruiter 60-Second Snapshot
+                                    {t.badge}
                                 </div>
                                 <div className="flex flex-wrap items-baseline gap-2 mt-2">
                                     <h2 id="recruiter-quick-view-title" className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight">
@@ -188,7 +192,7 @@ export default function RecruiterQuickViewModal({
                                 </div>
                                 <p className={`text-xs sm:text-sm font-bold ${isDarkMode ? 'text-violet-400' : 'text-violet-700'}`}>
                                     {myProfile?.job || "Backend Developer"}
-                                    {totalExperienceLabel ? ` · ${totalExperienceLabel} Exp` : ''}
+                                    {totalExperienceLabel ? ` · ${totalExperienceLabel} ${t.expSuffix}` : ''}
                                 </p>
                             </div>
                             <button
@@ -199,7 +203,7 @@ export default function RecruiterQuickViewModal({
                                         ? 'border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-800'
                                         : 'border-zinc-200 text-zinc-600 hover:text-black hover:bg-zinc-100'
                                 }`}
-                                aria-label="Close modal"
+                                aria-label={t.closeModal}
                             >
                                 <X size={16} />
                             </button>
@@ -256,7 +260,7 @@ export default function RecruiterQuickViewModal({
                                     }`}
                                 >
                                     <FileDown size={15} />
-                                    Resume (PDF)
+                                    {t.resumePdf}
                                 </a>
 
                                 <button
@@ -269,7 +273,7 @@ export default function RecruiterQuickViewModal({
                                     }`}
                                 >
                                     {copiedBrief ? <Check size={15} className="text-emerald-500" /> : <ClipboardList size={15} />}
-                                    <span>{copiedBrief ? 'Copied for ATS!' : 'Copy Brief'}</span>
+                                    <span>{copiedBrief ? t.copiedForAts : t.copyBrief}</span>
                                 </button>
 
                                 {email && (
@@ -283,7 +287,7 @@ export default function RecruiterQuickViewModal({
                                         }`}
                                     >
                                         {copiedEmail ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
-                                        <span>{copiedEmail ? 'Email Copied!' : 'Copy Email'}</span>
+                                        <span>{copiedEmail ? t.emailCopied : t.copyEmail}</span>
                                     </button>
                                 )}
                             </div>
@@ -350,7 +354,7 @@ export default function RecruiterQuickViewModal({
                                         }`}
                                     >
                                         <Calendar size={13} />
-                                        <span>Schedule Call</span>
+                                        <span>{t.scheduleCall}</span>
                                     </a>
                                 )}
                             </div>
@@ -359,7 +363,7 @@ export default function RecruiterQuickViewModal({
                             {topSkills.length > 0 && (
                                 <div className="space-y-2">
                                     <h4 className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>
-                                        Core Backend &amp; Infrastructure Stack
+                                        {t.coreStackHeading}
                                     </h4>
                                     <div className="flex flex-wrap gap-1.5">
                                         {topSkills.map((s, idx) => (
@@ -382,7 +386,7 @@ export default function RecruiterQuickViewModal({
                             {recentExperiences.length > 0 && (
                                 <div className="space-y-2.5">
                                     <h4 className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>
-                                        Recent Experience
+                                        {t.recentExperienceHeading}
                                     </h4>
                                     <div className="space-y-2">
                                         {recentExperiences.map((exp, idx) => (
@@ -416,7 +420,7 @@ export default function RecruiterQuickViewModal({
                             {topProjects.length > 0 && (
                                 <div className="space-y-2.5">
                                     <h4 className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>
-                                        Notable Proof-of-Work Projects
+                                        {t.notableProjectsHeading}
                                     </h4>
                                     <div className="space-y-2">
                                         {topProjects.map((p) => (
@@ -451,7 +455,7 @@ export default function RecruiterQuickViewModal({
                                                     </p>
                                                 </div>
                                                 <span className={`text-xs font-semibold flex items-center gap-1 shrink-0 ${isDarkMode ? 'text-violet-400' : 'text-violet-700'}`}>
-                                                    Inspect <ArrowUpRight size={13} />
+                                                    {t.inspect} <ArrowUpRight size={13} />
                                                 </span>
                                             </button>
                                         ))}
@@ -466,8 +470,8 @@ export default function RecruiterQuickViewModal({
                                         <GraduationCap size={16} />
                                     </div>
                                     <div className="flex-1">
-                                        <p className="font-bold">{latestEdu.degree} in {latestEdu.field_of_study}</p>
-                                        <p className={textMuted}>{latestEdu.institution} {latestEdu.gpa && `• GPA: ${latestEdu.gpa}`}</p>
+                                        <p className="font-bold">{latestEdu.degree} {t.degreeConnector} {latestEdu.field_of_study}</p>
+                                        <p className={textMuted}>{latestEdu.institution} {latestEdu.gpa && `• ${t.gpaLabel} ${latestEdu.gpa}`}</p>
                                     </div>
                                 </div>
                             )}

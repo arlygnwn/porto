@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowUpRight, FolderGit2, Code2, ExternalLink, Lock, TrendingUp, BookOpen, Star } from 'lucide-react';
 import ScrollReveal from '../ScrollReveal';
 import { sanitizeHttpUrl } from '@/utils/url';
+import { useAppContext } from '@/providers/AppProvider';
 import type { ProjectItem, SiteSettingItem } from '@/types/portfolio';
 
 interface ProjectsProps {
@@ -21,6 +22,8 @@ export default function Projects({
     onProjectClick,
     onExploreClick
 }: ProjectsProps) {
+    const { dict } = useAppContext();
+    const t = dict.projects;
     const textMuted = isDarkMode ? 'text-zinc-400' : 'text-zinc-600';
     const [activeFilter, setActiveFilter] = useState<ProjectFilter>('all');
 
@@ -29,12 +32,12 @@ export default function Projects({
         const hasStandalone = projects.some((p) => !p.experience_id && !p.education_id);
         const hasAcademic = projects.some((p) => !p.experience_id && Boolean(p.education_id));
 
-        const filters: Array<{ key: ProjectFilter; label: string }> = [{ key: 'all', label: 'All' }];
-        if (hasProf) filters.push({ key: 'professional', label: 'Professional' });
-        if (hasStandalone) filters.push({ key: 'standalone', label: 'Standalone' });
-        if (hasAcademic) filters.push({ key: 'academic', label: 'Academic' });
+        const filters: Array<{ key: ProjectFilter; label: string }> = [{ key: 'all', label: t.filterAll }];
+        if (hasProf) filters.push({ key: 'professional', label: t.filterProfessional });
+        if (hasStandalone) filters.push({ key: 'standalone', label: t.filterStandalone });
+        if (hasAcademic) filters.push({ key: 'academic', label: t.filterAcademic });
         return filters;
-    }, [projects]);
+    }, [projects, t]);
 
     const filteredProjects = useMemo(() => {
         if (activeFilter === 'professional') return projects.filter((p) => Boolean(p.experience_id));
@@ -55,7 +58,7 @@ export default function Projects({
             <ScrollReveal className="mb-8 sm:mb-12 flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6 w-full max-w-6xl mx-auto relative z-10">
                 <div>
                     <h2 className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${isDarkMode ? 'text-zinc-50' : 'text-zinc-900'}`}>
-                        {sectionSetting?.title || 'Featured Projects'}
+                        {sectionSetting?.title || t.defaultTitle}
                     </h2>
                     <div className={`h-1 w-14 sm:w-16 mt-3 rounded-full ${isDarkMode ? 'bg-violet-500/70' : 'bg-violet-700/50'}`} />
                     {sectionSetting?.subtitle && (
@@ -67,7 +70,7 @@ export default function Projects({
 
                 {/* Category Filter Pills */}
                 {availableFilters.length > 2 && (
-                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter projects by category">
+                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t.filterAria}>
                         {availableFilters.map((f) => {
                             const isActive = activeFilter === f.key;
                             return (
@@ -111,7 +114,7 @@ export default function Projects({
                                 delay={idx * 40}
                                 role="button"
                                 tabIndex={0}
-                                aria-label={`Inspect ${project.name} case study`}
+                                aria-label={`${t.inspectCaseStudyPrefix} ${project.name}${t.inspectCaseStudySuffix ? ` ${t.inspectCaseStudySuffix}` : ''}`}
                                 onClick={() => onProjectClick(project.id)}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter' || e.key === ' ') {
@@ -140,7 +143,7 @@ export default function Projects({
                                             {project.is_featured && (
                                                 <span className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold uppercase px-2 py-0.5 rounded-full border ${isDarkMode ? 'border-amber-500/30 bg-amber-500/10 text-amber-300' : 'border-amber-300 bg-amber-50 text-amber-800'}`}>
                                                     <Star size={10} className="fill-current" />
-                                                    Featured
+                                                    {t.featured}
                                                 </span>
                                             )}
                                             {project.category && (
@@ -201,7 +204,7 @@ export default function Projects({
 
                                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-0.5">
                                         <span className={`font-semibold uppercase tracking-wider flex items-center gap-1 ${isDarkMode ? 'text-violet-400 group-hover:text-violet-300' : 'text-violet-700 group-hover:text-violet-800'}`}>
-                                            Case Study <ArrowUpRight size={14} />
+                                            {t.caseStudy} <ArrowUpRight size={14} />
                                         </span>
 
                                         <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
@@ -217,7 +220,7 @@ export default function Projects({
                                                     }`}
                                                 >
                                                     <Code2 size={11} />
-                                                    <span>Code</span>
+                                                    <span>{t.code}</span>
                                                 </a>
                                             )}
                                             {safeApiDocs && (
@@ -232,7 +235,7 @@ export default function Projects({
                                                     }`}
                                                 >
                                                     <BookOpen size={11} />
-                                                    <span>API Docs</span>
+                                                    <span>{t.apiDocs}</span>
                                                 </a>
                                             )}
                                             {safeDemo && (
@@ -247,7 +250,7 @@ export default function Projects({
                                                     }`}
                                                 >
                                                     <ExternalLink size={11} />
-                                                    <span>Demo</span>
+                                                    <span>{t.demo}</span>
                                                 </a>
                                             )}
                                             {showNdaBadge && (
@@ -255,7 +258,7 @@ export default function Projects({
                                                     isDarkMode ? 'bg-zinc-800/80 text-zinc-400' : 'bg-zinc-100 text-zinc-600'
                                                 }`}>
                                                     <Lock size={11} />
-                                                    <span>NDA</span>
+                                                    <span>{t.nda}</span>
                                                 </span>
                                             )}
                                         </div>
@@ -278,7 +281,7 @@ export default function Projects({
                         }`}
                     >
                         <FolderGit2 size={16} className={isDarkMode ? 'text-violet-400' : 'text-violet-700'} />
-                        Explore Full Library
+                        {t.exploreFullLibrary}
                         <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${isDarkMode ? 'bg-zinc-800 text-zinc-300' : 'bg-zinc-100 text-zinc-600'}`}>
                             {projects.length}
                         </span>

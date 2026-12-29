@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
 import { calculateTotalExperience, formatDatePeriod, formatDurationLabel } from './date';
 import { parseAchievements } from './text';
 import type {
@@ -29,6 +30,7 @@ interface RawExperienceRow {
     employment_type?: string | null;
     location?: string | null;
     achievements?: unknown;
+    translations?: Record<string, Record<string, unknown>> | null;
 }
 
 interface RawProjectRow {
@@ -49,6 +51,7 @@ interface RawProjectRow {
     is_private_repo?: boolean | null;
     is_featured?: boolean | null;
     category?: string | null;
+    translations?: Record<string, Record<string, unknown>> | null;
 }
 
 interface RawProjectSkillRow {
@@ -64,6 +67,7 @@ interface RawPortfolioData {
     skillsData: SkillItem[] | null;
     pSkillsData: RawProjectSkillRow[] | null;
     certData?: CertificationItem[] | null;
+    locale?: Locale;
 }
 
 interface QueryResult<T> {
@@ -83,7 +87,8 @@ export function processPortfolioData({
     rawProjData,
     skillsData,
     pSkillsData,
-    certData = []
+    certData = [],
+    locale = DEFAULT_LOCALE
 }: RawPortfolioData): ProcessedPortfolioData {
     let processedProjects: ProjectItem[] = [];
 
@@ -112,10 +117,10 @@ export function processPortfolioData({
                 : (linkedEdu ? linkedEdu.institution : "Independent Project");
 
             const computedPeriod = linkedExp
-                ? `${formatDatePeriod(linkedExp.start_date)} — ${formatDatePeriod(linkedExp.end_date)}`
+                ? `${formatDatePeriod(linkedExp.start_date, locale)} — ${formatDatePeriod(linkedExp.end_date, locale)}`
                 : (linkedEdu
-                    ? `${formatDatePeriod(linkedEdu.start_date)} — ${formatDatePeriod(linkedEdu.end_date)}`
-                    : formatDatePeriod(proj.standalone_date));
+                    ? `${formatDatePeriod(linkedEdu.start_date, locale)} — ${formatDatePeriod(linkedEdu.end_date, locale)}`
+                    : formatDatePeriod(proj.standalone_date, locale));
 
             const dateForSort = linkedExp
                 ? linkedExp.start_date
@@ -182,8 +187,8 @@ export function processPortfolioData({
                 id: exp.id,
                 startDate: exp.start_date || null,
                 endDate: exp.end_date || null,
-                period: `${formatDatePeriod(exp.start_date)} — ${formatDatePeriod(exp.end_date)}`,
-                durationLabel: formatDurationLabel(exp.start_date, exp.end_date),
+                period: `${formatDatePeriod(exp.start_date, locale)} — ${formatDatePeriod(exp.end_date, locale)}`,
+                durationLabel: formatDurationLabel(exp.start_date, exp.end_date, locale),
                 role: exp.job_nm,
                 company: exp.company_nm,
                 employmentType: exp.employment_type || null,
@@ -217,7 +222,7 @@ export function processPortfolioData({
         }))
         : [];
 
-    const expStats = calculateTotalExperience(parsedExperiences);
+    const expStats = calculateTotalExperience(parsedExperiences, locale);
 
     return {
         myProfile: profileData,
@@ -248,24 +253,107 @@ export async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T
     }
 }
 
-// Remember tables that don't have optional migration columns yet so we avoid 2x round-trips on every request
-const baselineOnlyTables = new Set<string>();
+// Remember tables that don't have optional migration columns yet (with a short TTL so newly run migrations are picked up without restarting)
+const BASELINE_CACHE_TTL_MS = 60_000;
+const baselineOnlyTables = new Map<string, number>();
+
+function isBaselineCached(key: string): boolean {
+    const expiresAt = baselineOnlyTables.get(key);
+    if (!expiresAt) return false;
+    if (Date.now() > expiresAt) {
+        baselineOnlyTables.delete(key);
+        return false;
+    }
+    return true;
+}
+
+function markBaselineCached(key: string): void {
+    baselineOnlyTables.set(key, Date.now() + BASELINE_CACHE_TTL_MS);
+}
+
+/**
+ * Applies locale-specific overrides from a row's `translations` JSONB column.
+ * Falls back to base (English) fields whenever a translated value is absent or empty.
+ */
+function applyRowTranslation<T>(row: T, locale: Locale): T {
+    if (!row || typeof row !== 'object' || locale === DEFAULT_LOCALE) {
+        return row;
+    }
+
+    const record = row as Record<string, unknown>;
+    const rawTranslations = record.translations;
+    if (!rawTranslations || typeof rawTranslations !== 'object' || Array.isArray(rawTranslations)) {
+        return row;
+    }
+
+    const localeOverrides = (rawTranslations as Record<string, unknown>)[locale];
+    if (!localeOverrides || typeof localeOverrides !== 'object' || Array.isArray(localeOverrides)) {
+        return row;
+    }
+
+    const merged: Record<string, unknown> = { ...record };
+    for (const [key, value] of Object.entries(localeOverrides as Record<string, unknown>)) {
+        if (key === 'id' || key === 'profile_id' || key === 'translations' || value === null || value === undefined) {
+            continue;
+        }
+        if (typeof value === 'string') {
+            if (value.trim() !== '') {
+                merged[key] = value;
+            }
+        } else if (Array.isArray(value)) {
+            if (value.length > 0) {
+                merged[key] = value;
+            }
+        } else if (typeof value === 'object') {
+            const baseVal = merged[key];
+            if (baseVal && typeof baseVal === 'object' && !Array.isArray(baseVal)) {
+                merged[key] = { ...(baseVal as Record<string, unknown>), ...(value as Record<string, unknown>) };
+            } else {
+                merged[key] = value;
+            }
+        } else {
+            merged[key] = value;
+        }
+    }
+
+    return merged as T;
+}
 
 /**
  * Safely runs an optional table query. If the table does not exist yet (42P01 / PGRST205),
  * remembers it in `baselineOnlyTables` and returns an empty array so pre-migration schemas stay fast.
+ * If a fallback query is provided and a column is missing (42703 / PGRST204), falls back cleanly.
  */
 async function selectOptionalTable<T>(
     tableKey: string,
-    runQuery: () => PromiseLike<QueryResult<T[]>>
+    runQuery: () => PromiseLike<QueryResult<T[]>>,
+    runFallbackQuery?: () => PromiseLike<QueryResult<T[]>>
 ): Promise<T[]> {
-    if (baselineOnlyTables.has(tableKey)) return [];
-    try {
+    if (isBaselineCached(tableKey)) return [];
+    const fallbackKey = `${tableKey}__baseline_cols`;
+
+    const execute = async () => {
+        if (runFallbackQuery && isBaselineCached(fallbackKey)) {
+            return runFallbackQuery();
+        }
         const res = await runQuery();
+        if (res.error && runFallbackQuery) {
+            const code = String(res.error.code || '');
+            const msg = String(res.error.message || '').toLowerCase();
+            if (code === '42703' || code === 'PGRST204' || (msg.includes('column') && msg.includes('does not exist'))) {
+                markBaselineCached(fallbackKey);
+                return runFallbackQuery();
+            }
+        }
+        return res;
+    };
+
+    try {
+        const res = await execute();
         if (res.error) {
             const code = String(res.error.code || '');
             if (code === '42P01' || code === 'PGRST205') {
-                baselineOnlyTables.add(tableKey);
+                markBaselineCached(tableKey);
             }
             return [];
         }
@@ -301,7 +389,7 @@ async function selectWithFallback<T>(
     runExtended: () => PromiseLike<QueryResult<T>>,
     runBaseline: () => PromiseLike<QueryResult<T>>
 ): Promise<QueryResult<T>> {
-    if (baselineOnlyTables.has(tableKey)) {
+    if (isBaselineCached(tableKey)) {
         return runBaseline();
     }
 
@@ -316,7 +404,7 @@ async function selectWithFallback<T>(
         (msg.includes('column') && msg.includes('does not exist'));
 
     if (isMissingColumn) {
-        baselineOnlyTables.add(tableKey);
+        markBaselineCached(tableKey);
         return runBaseline();
     }
     return res;
@@ -330,12 +418,19 @@ async function selectWithFallback<T>(
  */
 export async function fetchAndProcessPortfolioData(
     supabase: SupabaseClient,
-    targetUuid: string
+    targetUuid: string,
+    locale: Locale = DEFAULT_LOCALE
 ): Promise<ProcessedPortfolioData> {
-    const certPromise: Promise<QueryResult<CertificationItem[]>> = baselineOnlyTables.has('certifications')
+    const certPromise: Promise<QueryResult<CertificationItem[]>> = isBaselineCached('certifications')
         ? Promise.resolve({ data: [], error: null })
-        : Promise.resolve(
-            supabase
+        : selectWithFallback<CertificationItem[]>(
+            'certifications_i18n',
+            () => supabase
+                .from('certifications')
+                .select('id, name, issuer, issued_date, credential_id, credential_url, translations')
+                .eq('profile_id', targetUuid)
+                .order('issued_date', { ascending: false }),
+            () => supabase
                 .from('certifications')
                 .select('id, name, issuer, issued_date, credential_id, credential_url')
                 .eq('profile_id', targetUuid)
@@ -345,7 +440,7 @@ export async function fetchAndProcessPortfolioData(
                 if (r.error) {
                     const code = String(r.error.code || '');
                     if (code === '42P01' || code === 'PGRST205') {
-                        baselineOnlyTables.add('certifications');
+                        markBaselineCached('certifications');
                     }
                 }
                 return { data: (r.data as CertificationItem[] | null) ?? [], error: r.error };
@@ -365,74 +460,128 @@ export async function fetchAndProcessPortfolioData(
         rawPrinciples
     ] = await Promise.all([
         selectWithFallback<ProfileData>(
-            'profiles',
+            'profiles_i18n',
             () => supabase
                 .from('profiles')
-                .select('id, name, full_name, job, location, email, no_hp, description, prof_pic, current_status, availability, link_1, link_2, link_3, social_1, social_2, social_3, summary, work_mode, notice_period, calendar_url, open_to_roles')
+                .select('id, name, full_name, job, location, email, no_hp, description, prof_pic, current_status, availability, link_1, link_2, link_3, social_1, social_2, social_3, summary, work_mode, notice_period, calendar_url, open_to_roles, translations')
                 .eq('id', targetUuid)
                 .single(),
-            () => supabase
-                .from('profiles')
-                .select('id, name, full_name, job, location, email, no_hp, description, prof_pic, current_status, availability, link_1, link_2, link_3, social_1, social_2, social_3')
-                .eq('id', targetUuid)
-                .single()
+            () => selectWithFallback<ProfileData>(
+                'profiles',
+                () => supabase
+                    .from('profiles')
+                    .select('id, name, full_name, job, location, email, no_hp, description, prof_pic, current_status, availability, link_1, link_2, link_3, social_1, social_2, social_3, summary, work_mode, notice_period, calendar_url, open_to_roles')
+                    .eq('id', targetUuid)
+                    .single(),
+                () => supabase
+                    .from('profiles')
+                    .select('id, name, full_name, job, location, email, no_hp, description, prof_pic, current_status, availability, link_1, link_2, link_3, social_1, social_2, social_3')
+                    .eq('id', targetUuid)
+                    .single()
+            )
         ),
-        supabase
-            .from('educations')
-            .select('id, profile_id, start_date, end_date, institution, degree, field_of_study, gpa, education_desc')
-            .eq('profile_id', targetUuid)
-            .order('start_date', { ascending: false }),
+        selectWithFallback<EducationItem[]>(
+            'educations_i18n',
+            () => supabase
+                .from('educations')
+                .select('id, profile_id, start_date, end_date, institution, degree, field_of_study, gpa, education_desc, translations')
+                .eq('profile_id', targetUuid)
+                .order('start_date', { ascending: false }),
+            () => supabase
+                .from('educations')
+                .select('id, profile_id, start_date, end_date, institution, degree, field_of_study, gpa, education_desc')
+                .eq('profile_id', targetUuid)
+                .order('start_date', { ascending: false })
+        ),
         selectWithFallback<RawExperienceRow[]>(
-            'experiences',
+            'experiences_i18n',
             () => supabase
                 .from('experiences')
-                .select('id, profile_id, start_date, end_date, company_nm, job_nm, job_desc, employment_type, location, achievements')
+                .select('id, profile_id, start_date, end_date, company_nm, job_nm, job_desc, employment_type, location, achievements, translations')
                 .eq('profile_id', targetUuid)
                 .order('start_date', { ascending: true }),
-            () => supabase
-                .from('experiences')
-                .select('id, profile_id, start_date, end_date, company_nm, job_nm, job_desc')
-                .eq('profile_id', targetUuid)
-                .order('start_date', { ascending: true })
+            () => selectWithFallback<RawExperienceRow[]>(
+                'experiences',
+                () => supabase
+                    .from('experiences')
+                    .select('id, profile_id, start_date, end_date, company_nm, job_nm, job_desc, employment_type, location, achievements')
+                    .eq('profile_id', targetUuid)
+                    .order('start_date', { ascending: true }),
+                () => supabase
+                    .from('experiences')
+                    .select('id, profile_id, start_date, end_date, company_nm, job_nm, job_desc')
+                    .eq('profile_id', targetUuid)
+                    .order('start_date', { ascending: true })
+            )
         ),
         selectWithFallback<RawProjectRow[]>(
-            'projects',
+            'projects_i18n',
             () => supabase
                 .from('projects')
-                .select('id, experience_id, education_id, project_nm, project_desc, standalone_date, summary, metrics, architecture, repo_url, demo_url, api_docs_url, architecture_img_url, is_private_repo, is_featured, category'),
-            () => supabase
-                .from('projects')
-                .select('id, experience_id, education_id, project_nm, project_desc, standalone_date')
+                .select('id, experience_id, education_id, project_nm, project_desc, standalone_date, summary, metrics, architecture, repo_url, demo_url, api_docs_url, architecture_img_url, is_private_repo, is_featured, category, translations'),
+            () => selectWithFallback<RawProjectRow[]>(
+                'projects',
+                () => supabase
+                    .from('projects')
+                    .select('id, experience_id, education_id, project_nm, project_desc, standalone_date, summary, metrics, architecture, repo_url, demo_url, api_docs_url, architecture_img_url, is_private_repo, is_featured, category'),
+                () => supabase
+                    .from('projects')
+                    .select('id, experience_id, education_id, project_nm, project_desc, standalone_date')
+            )
         ),
         selectWithFallback<SkillItem[]>(
-            'skills',
+            'skills_i18n',
             () => supabase
                 .from('skills')
-                .select('id, skill_nm, icon_url, services, proficiency, is_core'),
-            () => supabase
-                .from('skills')
-                .select('id, skill_nm, icon_url, services')
+                .select('id, skill_nm, icon_url, services, proficiency, is_core, translations'),
+            () => selectWithFallback<SkillItem[]>(
+                'skills',
+                () => supabase
+                    .from('skills')
+                    .select('id, skill_nm, icon_url, services, proficiency, is_core'),
+                () => supabase
+                    .from('skills')
+                    .select('id, skill_nm, icon_url, services')
+            )
         ),
         supabase
             .from('project_skills')
             .select('project_id, skill_id'),
         certPromise,
-        selectOptionalTable<SiteSettingItem>('site_settings', () =>
-            supabase
+        selectOptionalTable<SiteSettingItem>(
+            'site_settings',
+            () => supabase
+                .from('site_settings')
+                .select('section_key, title, subtitle, badge_text, meta, translations')
+                .eq('profile_id', targetUuid),
+            () => supabase
                 .from('site_settings')
                 .select('section_key, title, subtitle, badge_text, meta')
                 .eq('profile_id', targetUuid)
         ),
-        selectOptionalTable<NavMenuItem>('nav_menus', () =>
-            supabase
+        selectOptionalTable<NavMenuItem>(
+            'nav_menus',
+            () => supabase
+                .from('nav_menus')
+                .select('id, label, target_id, path, icon_key, description, sort_order, is_visible, translations')
+                .eq('profile_id', targetUuid)
+                .eq('is_visible', true)
+                .order('sort_order', { ascending: true }),
+            () => supabase
                 .from('nav_menus')
                 .select('id, label, target_id, path, icon_key, description, sort_order, is_visible')
                 .eq('profile_id', targetUuid)
                 .eq('is_visible', true)
                 .order('sort_order', { ascending: true })
         ),
-        selectOptionalTable<EngineeringPrincipleItem>('engineering_principles', () =>
-            supabase
+        selectOptionalTable<EngineeringPrincipleItem>(
+            'engineering_principles',
+            () => supabase
+                .from('engineering_principles')
+                .select('id, title, description, icon_key, sort_order, translations')
+                .eq('profile_id', targetUuid)
+                .order('sort_order', { ascending: true }),
+            () => supabase
                 .from('engineering_principles')
                 .select('id, title, description, icon_key, sort_order')
                 .eq('profile_id', targetUuid)
@@ -448,30 +597,40 @@ export async function fetchAndProcessPortfolioData(
     if (pSkillsErr) { console.error('Project Skills Error:', pSkillsErr); throw pSkillsErr; }
     if (!profileData) throw new Error("No profile data found");
 
-    const certData = certRes && !certRes.error && Array.isArray(certRes.data) ? certRes.data : [];
+    const localizedProfile = applyRowTranslation(profileData, locale);
+    const localizedEdus = ((eduData as EducationItem[] | null) ?? []).map((row) => applyRowTranslation(row, locale));
+    const localizedExps = (expData ?? []).map((row) => applyRowTranslation(row, locale));
+    const localizedProjs = (rawProjData ?? []).map((row) => applyRowTranslation(row, locale));
+    const localizedSkills = (skillsData ?? []).map((row) => applyRowTranslation(row, locale));
+    const certData = (certRes && !certRes.error && Array.isArray(certRes.data) ? certRes.data : [])
+        .map((row) => applyRowTranslation(row, locale));
 
     const siteSettings: Record<string, SiteSettingItem> = {};
     for (const row of rawSettings) {
         if (row?.section_key) {
-            siteSettings[row.section_key] = row;
+            siteSettings[row.section_key] = applyRowTranslation(row, locale);
         }
     }
 
+    const localizedMenus = rawMenus.map((row) => applyRowTranslation(row, locale));
+    const localizedPrinciples = rawPrinciples.map((row) => applyRowTranslation(row, locale));
+
     const processed = processPortfolioData({
-        profileData,
-        eduData: (eduData as EducationItem[] | null) ?? null,
-        expData: expData ?? null,
-        rawProjData: rawProjData ?? null,
-        skillsData: skillsData ?? null,
+        profileData: localizedProfile,
+        eduData: localizedEdus,
+        expData: localizedExps,
+        rawProjData: localizedProjs,
+        skillsData: localizedSkills,
         pSkillsData: (pSkillsData as RawProjectSkillRow[] | null) ?? null,
-        certData
+        certData,
+        locale
     });
 
     return {
         ...processed,
         siteSettings,
-        navMenus: rawMenus,
-        engineeringPrinciples: rawPrinciples,
+        navMenus: localizedMenus,
+        engineeringPrinciples: localizedPrinciples,
     };
 }
 
@@ -481,35 +640,63 @@ export async function fetchAndProcessPortfolioData(
  */
 export async function fetchCommissionCmsData(
     supabase: SupabaseClient,
-    targetUuid: string
+    targetUuid: string,
+    locale: Locale = DEFAULT_LOCALE
 ): Promise<CommissionCmsData> {
     const [rawServices, rawOptions, rawFaqs, rawSettings] = await Promise.all([
-        selectOptionalTable<CommissionServiceItem>('commission_services', () =>
-            supabase
+        selectOptionalTable<CommissionServiceItem>(
+            'commission_services',
+            () => supabase
+                .from('commission_services')
+                .select('id, title, turnaround, description, deliverables, tech, icon_key, sort_order, translations')
+                .eq('profile_id', targetUuid)
+                .eq('is_active', true)
+                .order('sort_order', { ascending: true }),
+            () => supabase
                 .from('commission_services')
                 .select('id, title, turnaround, description, deliverables, tech, icon_key, sort_order')
                 .eq('profile_id', targetUuid)
                 .eq('is_active', true)
                 .order('sort_order', { ascending: true })
         ),
-        selectOptionalTable<CommissionOptionItem>('commission_options', () =>
-            supabase
+        selectOptionalTable<CommissionOptionItem>(
+            'commission_options',
+            () => supabase
+                .from('commission_options')
+                .select('id, option_type, code, label, description, sort_order, translations')
+                .eq('profile_id', targetUuid)
+                .eq('is_active', true)
+                .order('sort_order', { ascending: true }),
+            () => supabase
                 .from('commission_options')
                 .select('id, option_type, code, label, description, sort_order')
                 .eq('profile_id', targetUuid)
                 .eq('is_active', true)
                 .order('sort_order', { ascending: true })
         ),
-        selectOptionalTable<CommissionFaqItem>('commission_faqs', () =>
-            supabase
+        selectOptionalTable<CommissionFaqItem>(
+            'commission_faqs',
+            () => supabase
+                .from('commission_faqs')
+                .select('id, question, answer, sort_order, translations')
+                .eq('profile_id', targetUuid)
+                .eq('is_active', true)
+                .order('sort_order', { ascending: true }),
+            () => supabase
                 .from('commission_faqs')
                 .select('id, question, answer, sort_order')
                 .eq('profile_id', targetUuid)
                 .eq('is_active', true)
                 .order('sort_order', { ascending: true })
         ),
-        selectOptionalTable<SiteSettingItem>('site_settings', () =>
-            supabase
+        selectOptionalTable<SiteSettingItem>(
+            'site_settings',
+            () => supabase
+                .from('site_settings')
+                .select('section_key, title, subtitle, badge_text, meta, translations')
+                .eq('profile_id', targetUuid)
+                .eq('section_key', 'commission_hero'),
+            () => supabase
                 .from('site_settings')
                 .select('section_key, title, subtitle, badge_text, meta')
                 .eq('profile_id', targetUuid)
@@ -517,18 +704,25 @@ export async function fetchCommissionCmsData(
         )
     ]);
 
-    const services: CommissionServiceItem[] = rawServices.map((svc) => ({
-        ...svc,
-        deliverables: toStringArray(svc.deliverables),
-        tech: toStringArray(svc.tech),
-    }));
+    const services: CommissionServiceItem[] = rawServices.map((rawSvc) => {
+        const svc = applyRowTranslation(rawSvc, locale);
+        return {
+            ...svc,
+            deliverables: toStringArray(svc.deliverables),
+            tech: toStringArray(svc.tech),
+        };
+    });
+
+    const localizedOptions = rawOptions.map((o) => applyRowTranslation(o, locale));
+    const localizedFaqs = rawFaqs.map((f) => applyRowTranslation(f, locale));
+    const localizedHeroSetting = rawSettings[0] ? applyRowTranslation(rawSettings[0], locale) : null;
 
     return {
         services,
-        timelines: rawOptions.filter((o) => o.option_type === 'timeline'),
-        budgets: rawOptions.filter((o) => o.option_type === 'budget'),
-        processSteps: rawOptions.filter((o) => o.option_type === 'process_step'),
-        faqs: rawFaqs,
-        heroSetting: rawSettings[0] ?? null,
+        timelines: localizedOptions.filter((o) => o.option_type === 'timeline'),
+        budgets: localizedOptions.filter((o) => o.option_type === 'budget'),
+        processSteps: localizedOptions.filter((o) => o.option_type === 'process_step'),
+        faqs: localizedFaqs,
+        heroSetting: localizedHeroSetting,
     };
 }
