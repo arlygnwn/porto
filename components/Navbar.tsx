@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAppContext } from '@/providers/AppProvider';
 import {
-    LOCALE_COOKIE,
     LOCALES,
     localizePath,
+    setLocaleCookie,
     stripLocalePrefix,
     switchLocalePath,
     type Locale,
 } from '@/lib/i18n/config';
+import { sanitizeNavPath } from '@/utils/url';
 
 function resolveMenuIcon(iconKey?: string | null): React.ReactNode {
     switch ((iconKey || '').toLowerCase()) {
@@ -55,19 +56,22 @@ export default function Navbar() {
     const handleLanguageSwitch = (targetLocale: Locale) => {
         if (targetLocale === locale) return;
         closeMobileMenu();
-        document.cookie = `${LOCALE_COOKIE}=${targetLocale}; path=/; max-age=31536000; SameSite=Lax`;
+        setLocaleCookie(targetLocale);
         const hash = typeof window !== 'undefined' ? window.location.hash : '';
         router.push(`${switchLocalePath(pathname, targetLocale)}${hash}`);
     };
 
-    const resolvedLinks = navMenus.map((m) => ({
-        label: m.label,
-        id: m.target_id,
-        path: m.path ? stripLocalePrefix(m.path) : undefined,
-        localizedPath: m.path ? localizePath(m.path, locale) : undefined,
-        description: m.description || undefined,
-        icon: resolveMenuIcon(m.icon_key),
-    }));
+    const resolvedLinks = navMenus.map((m) => {
+        const safePath = sanitizeNavPath(m.path);
+        return {
+            label: m.label,
+            id: m.target_id,
+            path: safePath ? stripLocalePrefix(safePath) : undefined,
+            localizedPath: safePath ? localizePath(safePath, locale) : undefined,
+            description: m.description || undefined,
+            icon: resolveMenuIcon(m.icon_key),
+        };
+    });
 
     // Track subtle reading progress bar along bottom edge of Navbar
     useEffect(() => {

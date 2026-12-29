@@ -6,6 +6,15 @@ export const DEFAULT_LOCALE: Locale = 'en';
 
 export const LOCALE_COOKIE = 'NEXT_LOCALE';
 
+/**
+ * Persists the user's preferred locale in a browser cookie (with Secure flag on HTTPS).
+ */
+export function setLocaleCookie(targetLocale: Locale): void {
+    if (typeof document === 'undefined') return;
+    const secureAttr = typeof window !== 'undefined' && window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${LOCALE_COOKIE}=${targetLocale}; path=/; max-age=31536000; SameSite=Lax${secureAttr}`;
+}
+
 export function isValidLocale(value: string | null | undefined): value is Locale {
     return Boolean(value && (LOCALES as readonly string[]).includes(value));
 }

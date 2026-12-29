@@ -20,7 +20,7 @@
     "@supabase/supabase-js": "^2.106.1",
     "framer-motion": "^12.40.0",
     "lucide-react": "^1.18.0",
-    "next": "16.4.5",
+    "next": "16.5.2",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
@@ -30,7 +30,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.6",
+    "eslint-config-next": "16.4.5",
     "tailwindcss": "^4",
     "typescript": "^5",
     "wrangler": "^4.103.0"
@@ -39,5 +39,30 @@
     "last 2 versions",
     "not dead",
     "> 0.3%"
-  ]
+  ],
+  "pnpm": {
+    "overrides": {
+      "proxy-addr": ">=2.0.8",
+      "cross-spawn": ">=7.1.1",
+      "brace-expansion@<2": "^1.1.21",
+      "brace-expansion@>=3": ">=5.0.12",
+      "js-yaml@>=4": ">=4.3.2",
+      "sharp": ">=0.35.5",
+      "undici@>=7": ">=7.30.1",
+      "nanoid@<4": ">=3.3.18",
+      "postcss@>=8": ">=8.5.23",
+      "browserslist@>=4": ">=4.28.7",
+      "source-map-js@>=1": ">=1.2.2",
+      "zod@>=4": ">=4.6.6",
+      "body-parser@>=2": ">=2.4.0",
+      "ws@>=8": ">=8.23.0",
+      "qs@>=6": ">=6.16.1",
+      "baseline-browser-mapping@>=2": ">=2.11.0",
+      "minimatch@>=7": ">=11.0.8",
+      "glob@>=13": ">=14.0.6",
+      "terser@>=5": ">=5.51.3",
+      "semver@>=7": ">=7.8.6",
+      "semver@>=6 <7": "^6.3.2"
+    }
+  }
 }

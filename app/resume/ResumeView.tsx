@@ -18,8 +18,9 @@ import {
 } from 'lucide-react';
 import { formatDatePeriod } from '@/utils/date';
 import { parseDescriptionLines, resolveCandidateNames, selectPrioritizedBackendSkills } from '@/utils/text';
+import { sanitizeHttpUrl } from '@/utils/url';
 import { useAppContext } from '@/providers/AppProvider';
-import { LOCALE_COOKIE, LOCALES, localizePath, switchLocalePath, type Locale } from '@/lib/i18n/config';
+import { LOCALES, localizePath, setLocaleCookie, switchLocalePath, type Locale } from '@/lib/i18n/config';
 import type {
     EducationItem,
     ExperienceItem,
@@ -131,7 +132,7 @@ export default function ResumeView({
 
     const handleLanguageSwitch = (targetLocale: Locale) => {
         if (targetLocale === locale) return;
-        document.cookie = `${LOCALE_COOKIE}=${targetLocale}; path=/; max-age=31536000; SameSite=Lax`;
+        setLocaleCookie(targetLocale);
         router.push(switchLocalePath(pathname, targetLocale));
     };
 
@@ -149,6 +150,8 @@ export default function ResumeView({
     };
 
     const { fullName, shortName, hasDistinctShortName } = resolveCandidateNames(profile, 'Arly');
+    const safeLink1 = sanitizeHttpUrl(profile.link_1);
+    const safeLink2 = sanitizeHttpUrl(profile.link_2);
     const safeName = (fullName || "full_name").toLowerCase().trim().replace(/[^a-z0-9]+/g, '_');
     const pdfFileName = `${safeName}_cv`;
 
@@ -442,19 +445,19 @@ export default function ResumeView({
                                                 <span>{profile.location}</span>
                                             </div>
                                         )}
-                                        {profile.link_1 && (
+                                        {safeLink1 && (
                                             <div className="flex items-center sm:justify-end gap-1.5">
                                                 <GithubIcon size={12} className="text-zinc-400 print:hidden" />
-                                                <a href={profile.link_1} target="_blank" rel="noreferrer" className="text-indigo-600 print:text-zinc-800 hover:underline">
-                                                    {profile.link_1.replace(/^https?:\/\//, '')}
+                                                <a href={safeLink1} target="_blank" rel="noopener noreferrer" className="text-indigo-600 print:text-zinc-800 hover:underline">
+                                                    {safeLink1.replace(/^https?:\/\//, '')}
                                                 </a>
                                             </div>
                                         )}
-                                        {profile.link_2 && (
+                                        {safeLink2 && (
                                             <div className="flex items-center sm:justify-end gap-1.5">
                                                 <Globe size={12} className="text-zinc-400 print:hidden" />
-                                                <a href={profile.link_2} target="_blank" rel="noreferrer" className="text-indigo-600 print:text-zinc-800 hover:underline">
-                                                    {profile.link_2.replace(/^https?:\/\//, '')}
+                                                <a href={safeLink2} target="_blank" rel="noopener noreferrer" className="text-indigo-600 print:text-zinc-800 hover:underline">
+                                                    {safeLink2.replace(/^https?:\/\//, '')}
                                                 </a>
                                             </div>
                                         )}
@@ -583,7 +586,10 @@ export default function ResumeView({
                                         <p className="text-[11px] text-zinc-500 mt-0.5">{t.verifiableCodeMetrics}</p>
                                     </div>
                                     <div className="md:col-span-8 space-y-4">
-                                        {projects.slice(0, 4).map((proj) => (
+                                        {projects.slice(0, 4).map((proj) => {
+                                            const safeRepoUrl = sanitizeHttpUrl(proj.repo_url);
+                                            const safeDemoUrl = sanitizeHttpUrl(proj.demo_url);
+                                            return (
                                             <div key={proj.id} className="print-break-inside-avoid border-l-2 border-indigo-300 pl-3 py-0.5 print:border-zinc-400">
                                                 <div className="flex items-baseline justify-between gap-1">
                                                     <div className="text-xs font-bold text-zinc-900">
@@ -610,22 +616,22 @@ export default function ResumeView({
                                                     </div>
 
                                                     <div className="flex items-center gap-3 print:hidden">
-                                                        {proj.repo_url && (
+                                                        {safeRepoUrl && (
                                                             <a 
-                                                                href={proj.repo_url} 
+                                                                href={safeRepoUrl} 
                                                                 target="_blank" 
-                                                                rel="noreferrer"
+                                                                rel="noopener noreferrer"
                                                                 className="inline-flex items-center gap-1 text-indigo-600 hover:underline font-semibold"
                                                             >
                                                                 <GithubIcon size={11} />
                                                                 <span>{t.sourceCode}</span>
                                                             </a>
                                                         )}
-                                                        {proj.demo_url && (
+                                                        {safeDemoUrl && (
                                                             <a 
-                                                                href={proj.demo_url} 
+                                                                href={safeDemoUrl} 
                                                                 target="_blank" 
-                                                                rel="noreferrer"
+                                                                rel="noopener noreferrer"
                                                                 className="inline-flex items-center gap-1 text-indigo-600 hover:underline font-semibold"
                                                             >
                                                                 <ExternalLink size={11} />
@@ -635,7 +641,8 @@ export default function ResumeView({
                                                     </div>
                                                 </div>
                                             </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             </section>
@@ -735,7 +742,7 @@ export default function ResumeView({
                                         {profile.email && <div><a href={`mailto:${profile.email}`} className="hover:underline">{profile.email}</a></div>}
                                         {profile.no_hp && <div>{profile.no_hp}</div>}
                                         {profile.location && <div>{profile.location}</div>}
-                                        {profile.link_1 && <div><a href={profile.link_1} target="_blank" rel="noreferrer" className="text-indigo-600 hover:underline">{profile.link_1.replace(/^https?:\/\//, '')}</a></div>}
+                                        {safeLink1 && <div><a href={safeLink1} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">{safeLink1.replace(/^https?:\/\//, '')}</a></div>}
                                     </div>
                                 </div>
                             </section>

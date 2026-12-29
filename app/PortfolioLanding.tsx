@@ -168,7 +168,9 @@ export default function PortfolioLanding({
                 (payload) => {
                     if (debounceTimer) clearTimeout(debounceTimer);
                     debounceTimer = setTimeout(() => {
-                        console.log(`Supabase Realtime Triggered for ${table}:`, payload);
+                        if (process.env.NODE_ENV !== 'production') {
+                            console.log(`Supabase Realtime Triggered for ${table}:`, payload);
+                        }
                         initializeAndFetch();
                     }, 800);
                 }
@@ -176,7 +178,9 @@ export default function PortfolioLanding({
         });
 
         channel.subscribe((status) => {
-            console.log('Supabase Realtime Status:', status);
+            if (process.env.NODE_ENV !== 'production') {
+                console.log('Supabase Realtime Status:', status);
+            }
         });
 
         return () => {
