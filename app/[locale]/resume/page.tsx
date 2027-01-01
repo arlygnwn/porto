@@ -6,6 +6,7 @@ import { fetchAndProcessPortfolioData, withTimeout } from '@/utils/portfolio';
 import { isValidLocale } from '@/lib/i18n/config';
 import { getDictionary } from '@/lib/i18n/dictionaries';
 import type {
+    CertificationItem,
     EducationItem,
     ExperienceItem,
     ProfileData,
@@ -58,6 +59,8 @@ export default async function ResumePage({
     let initialEducations: EducationItem[] = [];
     let initialProjectLibrary: ProjectItem[] = [];
     let initialSkills: SkillItem[] = [];
+    let initialCertifications: CertificationItem[] = [];
+    let totalExperienceLabel = '';
 
     if (targetUuid && supabaseUrl && supabaseKey) {
         try {
@@ -75,6 +78,8 @@ export default async function ResumePage({
                 initialEducations = processed.educations;
                 initialProjectLibrary = processed.projectLibrary;
                 initialSkills = processed.skills;
+                initialCertifications = processed.certifications || [];
+                totalExperienceLabel = processed.totalExperienceLabel || '';
             } else {
                 console.warn('Resume SSR Supabase fetch timed out (8s); falling back to client-side fetch.');
             }
@@ -100,6 +105,8 @@ export default async function ResumePage({
                 initialEducations={initialEducations}
                 initialProjectLibrary={initialProjectLibrary}
                 initialSkills={initialSkills}
+                initialCertifications={initialCertifications}
+                totalExperienceLabel={totalExperienceLabel}
             />
         </Suspense>
     );

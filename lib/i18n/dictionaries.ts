@@ -298,6 +298,23 @@ export interface Dictionary {
         references: string;
         referencesText: string;
         defaultExecutiveSummary: string;
+        selectedImpact: string;
+        keyHighlights: string;
+        certifications: string;
+        verifyCredential: string;
+        credentialId: string;
+        apiDocs: string;
+        ndaNote: string;
+        workModeLabel: string;
+        noticePeriodLabel: string;
+        openToRolesLabel: string;
+        portfolioLinkLabel: string;
+        atsFriendlyBadge: string;
+        copyAtsText: string;
+        copiedAtsText: string;
+        printTip: string;
+        otherTechnologies: string;
+        expSuffix: string;
     };
     date: {
         present: string;
@@ -622,6 +639,23 @@ export const dictionaries: Record<Locale, Dictionary> = {
                 'Professional references available upon request. Only select public code repositories are available on GitHub (not all project source code is publicly available due to client/NDA restrictions).',
             defaultExecutiveSummary:
                 'Results-driven Backend Developer specialized in clean server-side architecture, relational database optimization, and resilient API design. Proven experience building maintainable backend services and automated CI/CD container pipelines.',
+            selectedImpact: 'Selected Impact',
+            keyHighlights: 'Quantified highlights',
+            certifications: 'Certifications',
+            verifyCredential: 'Verify Credential',
+            credentialId: 'Credential ID:',
+            apiDocs: 'API Docs',
+            ndaNote: 'Private / NDA Repo',
+            workModeLabel: 'Work Mode:',
+            noticePeriodLabel: 'Notice:',
+            openToRolesLabel: 'Target Roles:',
+            portfolioLinkLabel: 'Portfolio:',
+            atsFriendlyBadge: 'ATS-Safe',
+            copyAtsText: 'Copy Brief',
+            copiedAtsText: 'Copied Brief',
+            printTip: 'Compact ATS (Single-Column) is default for clean ATS parsing.',
+            otherTechnologies: 'Additional Stack',
+            expSuffix: 'Experience',
         },
         date: {
             present: 'Present',
@@ -944,6 +978,23 @@ export const dictionaries: Record<Locale, Dictionary> = {
                 'Referensi profesional tersedia atas permintaan. Hanya repositori kode publik tertentu yang tersedia di GitHub (tidak semua kode proyek bersifat publik karena perjanjian NDA/klien).',
             defaultExecutiveSummary:
                 'Backend Developer berorientasi hasil dengan keahlian arsitektur server yang bersih, optimasi basis data relasional, dan desain API yang tangguh. Berpengalaman membangun layanan backend yang mudah dipelihara dan pipeline kontainer CI/CD otomatis.',
+            selectedImpact: 'Dampak Utama',
+            keyHighlights: 'Sorotan terukur',
+            certifications: 'Sertifikasi',
+            verifyCredential: 'Verifikasi Kredensial',
+            credentialId: 'ID Kredensial:',
+            apiDocs: 'Dok API',
+            ndaNote: 'Repo Privat / NDA',
+            workModeLabel: 'Mode Kerja:',
+            noticePeriodLabel: 'Pemberitahuan:',
+            openToRolesLabel: 'Target Peran:',
+            portfolioLinkLabel: 'Portofolio:',
+            atsFriendlyBadge: 'Ramah ATS',
+            copyAtsText: 'Salin Ringkasan',
+            copiedAtsText: 'Ringkasan Disalin',
+            printTip: 'Ringkas ATS (1 Kolom) dipilih bawaan agar lolos parser ATS dengan bersih.',
+            otherTechnologies: 'Stack Tambahan',
+            expSuffix: 'Pengalaman',
         },
         date: {
             present: 'Sekarang',
