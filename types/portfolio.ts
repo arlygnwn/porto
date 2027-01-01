@@ -49,6 +49,7 @@ export interface ProjectItem {
     api_docs_url?: string | null;
     is_private_repo?: boolean;
     is_featured?: boolean;
+    rank?: number | null;
     category?: string | null;
     metrics?: string | null;
     _dateForSort?: string | null;

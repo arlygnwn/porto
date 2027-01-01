@@ -329,11 +329,28 @@ export default function ResumeView({
         }
     ];
 
-    // Prioritize professional projects, then backfill with top featured/standalone projects up to 4
+    // On Resume, show only purely Professional projects (has experience_id and no education_id),
+    // ordered by rank (1, 2, 3...) -> featured -> newest (up to 4).
+    // If a project has both experience_id and education_id, treat it as Academic and exclude it from Resume.
+    // Falls back to allProjects only if no purely professional projects exist.
     const projects = useMemo(() => {
-        const professionalProjects = allProjects.filter((proj) => proj.experience_id !== null && proj.experience_id !== undefined);
-        const otherProjects = allProjects.filter((proj) => proj.experience_id === null || proj.experience_id === undefined);
-        return [...professionalProjects, ...otherProjects].slice(0, 4);
+        const professionalProjects = allProjects.filter(
+            (proj) => Boolean(proj.experience_id) && !proj.education_id
+        );
+        const source = professionalProjects.length > 0 ? professionalProjects : allProjects;
+        return [...source]
+            .sort((a, b) => {
+                const aHasRank = typeof a.rank === 'number' && Number.isFinite(a.rank);
+                const bHasRank = typeof b.rank === 'number' && Number.isFinite(b.rank);
+                if (aHasRank && bHasRank && a.rank !== b.rank) {
+                    return (a.rank as number) - (b.rank as number);
+                }
+                if (aHasRank !== bHasRank) {
+                    return aHasRank ? -1 : 1;
+                }
+                return 0;
+            })
+            .slice(0, 4);
     }, [allProjects]);
 
     // Categorized skills for ATS-safe comma-separated rendering and prioritized depth

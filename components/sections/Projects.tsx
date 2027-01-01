@@ -28,9 +28,9 @@ export default function Projects({
     const [activeFilter, setActiveFilter] = useState<ProjectFilter>('all');
 
     const availableFilters = useMemo(() => {
-        const hasProf = projects.some((p) => Boolean(p.experience_id));
+        const hasProf = projects.some((p) => Boolean(p.experience_id) && !p.education_id);
         const hasStandalone = projects.some((p) => !p.experience_id && !p.education_id);
-        const hasAcademic = projects.some((p) => !p.experience_id && Boolean(p.education_id));
+        const hasAcademic = projects.some((p) => Boolean(p.education_id));
 
         const filters: Array<{ key: ProjectFilter; label: string }> = [{ key: 'all', label: t.filterAll }];
         if (hasProf) filters.push({ key: 'professional', label: t.filterProfessional });
@@ -40,9 +40,9 @@ export default function Projects({
     }, [projects, t]);
 
     const filteredProjects = useMemo(() => {
-        if (activeFilter === 'professional') return projects.filter((p) => Boolean(p.experience_id));
+        if (activeFilter === 'professional') return projects.filter((p) => Boolean(p.experience_id) && !p.education_id);
         if (activeFilter === 'standalone') return projects.filter((p) => !p.experience_id && !p.education_id);
-        if (activeFilter === 'academic') return projects.filter((p) => !p.experience_id && Boolean(p.education_id));
+        if (activeFilter === 'academic') return projects.filter((p) => Boolean(p.education_id));
         return projects;
     }, [projects, activeFilter]);
 
@@ -104,7 +104,7 @@ export default function Projects({
                         const safeRepo = sanitizeHttpUrl(project.repo_url);
                         const safeApiDocs = sanitizeHttpUrl(project.api_docs_url);
                         const safeDemo = sanitizeHttpUrl(project.demo_url);
-                        const showNdaBadge = !safeRepo && (project.is_private_repo || Boolean(project.experience_id));
+                        const showNdaBadge = !safeRepo && (project.is_private_repo || (Boolean(project.experience_id) && !project.education_id));
                         const cardSummary = project.summary || (project.details && project.details !== 'No Description' ? project.details : null);
                         const techList = Array.isArray(project.tech) ? project.tech.filter((t: string) => t !== 'No Skill Added') : [];
 
@@ -137,7 +137,7 @@ export default function Projects({
                                 <div className="space-y-3">
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                                            <span className={`font-mono text-[11px] font-bold tracking-wider uppercase border px-2.5 py-0.5 rounded-full truncate max-w-[12rem] ${isDarkMode ? 'text-violet-300 bg-violet-500/10 border-violet-500/25' : 'text-violet-800 bg-violet-50 border-violet-200'}`}>
+                                            <span className={`font-mono text-[11px] font-bold tracking-wider uppercase border px-2.5 py-0.5 rounded-full truncate max-w-48 ${isDarkMode ? 'text-violet-300 bg-violet-500/10 border-violet-500/25' : 'text-violet-800 bg-violet-50 border-violet-200'}`}>
                                                 {project.company}
                                             </span>
                                             {project.is_featured && (

@@ -50,6 +50,7 @@ interface RawProjectRow {
     api_docs_url?: string | null;
     is_private_repo?: boolean | null;
     is_featured?: boolean | null;
+    rank?: number | string | null;
     category?: string | null;
     translations?: Record<string, Record<string, unknown>> | null;
 }
@@ -137,6 +138,11 @@ export function processPortfolioData({
                 skillProjectCounts[skillName] = (skillProjectCounts[skillName] || 0) + 1;
             }
 
+            const parsedRank =
+                proj.rank !== null && proj.rank !== undefined && String(proj.rank).trim() !== '' && Number.isFinite(Number(proj.rank))
+                    ? Number(proj.rank)
+                    : null;
+
             return {
                 id: proj.id,
                 name: proj.project_nm || "Untitled Project",
@@ -154,16 +160,43 @@ export function processPortfolioData({
                 api_docs_url: proj.api_docs_url || null,
                 is_private_repo: Boolean(proj.is_private_repo),
                 is_featured: Boolean(proj.is_featured),
+                rank: parsedRank,
                 category: proj.category || null,
                 metrics: proj.metrics || proj.impact || null,
                 _dateForSort: dateForSort || null
             };
         });
 
-        // Sort projects: featured first, then newest first
+        // Sort projects:
+        // 1. Explicit rank ascending (1, 2, 3...) so each type can have its own rank 1, 2, 3...
+        // 2. Type priority tie-breaker when ranks match (Professional -> Standalone -> Academic)
+        // 3. Featured first
+        // 4. Newest date first
+        const getProjectTypePriority = (proj: ProjectItem): number => {
+            if (proj.education_id) return 2; // Academic (takes precedence when both experience_id & education_id are set)
+            if (proj.experience_id) return 0; // Professional
+            return 1; // Standalone
+        };
+
         processedProjects.sort((a, b) => {
+            const aHasRank = typeof a.rank === 'number' && Number.isFinite(a.rank);
+            const bHasRank = typeof b.rank === 'number' && Number.isFinite(b.rank);
+            if (aHasRank && bHasRank) {
+                if (a.rank !== b.rank) {
+                    return (a.rank as number) - (b.rank as number);
+                }
+                const typeDiff = getProjectTypePriority(a) - getProjectTypePriority(b);
+                if (typeDiff !== 0) {
+                    return typeDiff;
+                }
+            } else if (aHasRank !== bHasRank) {
+                return aHasRank ? -1 : 1;
+            }
             if (Boolean(a.is_featured) !== Boolean(b.is_featured)) {
                 return a.is_featured ? -1 : 1;
+            }
+            if (!a._dateForSort && !b._dateForSort) {
+                return getProjectTypePriority(a) - getProjectTypePriority(b);
             }
             if (!a._dateForSort) return 1;
             if (!b._dateForSort) return -1;
@@ -515,18 +548,30 @@ export async function fetchAndProcessPortfolioData(
             )
         ),
         selectWithFallback<RawProjectRow[]>(
-            'projects_i18n',
+            'projects_rank_i18n',
             () => supabase
                 .from('projects')
-                .select('id, experience_id, education_id, project_nm, project_desc, standalone_date, summary, metrics, architecture, repo_url, demo_url, api_docs_url, architecture_img_url, is_private_repo, is_featured, category, translations'),
+                .select('id, experience_id, education_id, project_nm, project_desc, standalone_date, summary, metrics, architecture, repo_url, demo_url, api_docs_url, architecture_img_url, is_private_repo, is_featured, rank, category, translations'),
             () => selectWithFallback<RawProjectRow[]>(
-                'projects',
+                'projects_i18n',
                 () => supabase
                     .from('projects')
-                    .select('id, experience_id, education_id, project_nm, project_desc, standalone_date, summary, metrics, architecture, repo_url, demo_url, api_docs_url, architecture_img_url, is_private_repo, is_featured, category'),
-                () => supabase
-                    .from('projects')
-                    .select('id, experience_id, education_id, project_nm, project_desc, standalone_date')
+                    .select('id, experience_id, education_id, project_nm, project_desc, standalone_date, summary, metrics, architecture, repo_url, demo_url, api_docs_url, architecture_img_url, is_private_repo, is_featured, category, translations'),
+                () => selectWithFallback<RawProjectRow[]>(
+                    'projects_rank',
+                    () => supabase
+                        .from('projects')
+                        .select('id, experience_id, education_id, project_nm, project_desc, standalone_date, summary, metrics, architecture, repo_url, demo_url, api_docs_url, architecture_img_url, is_private_repo, is_featured, rank, category'),
+                    () => selectWithFallback<RawProjectRow[]>(
+                        'projects',
+                        () => supabase
+                            .from('projects')
+                            .select('id, experience_id, education_id, project_nm, project_desc, standalone_date, summary, metrics, architecture, repo_url, demo_url, api_docs_url, architecture_img_url, is_private_repo, is_featured, category'),
+                        () => supabase
+                            .from('projects')
+                            .select('id, experience_id, education_id, project_nm, project_desc, standalone_date')
+                    )
+                )
             )
         ),
         selectWithFallback<SkillItem[]>(

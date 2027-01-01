@@ -70,7 +70,7 @@ export default function ProjectDetailModal({
     const safeDemoUrl = sanitizeHttpUrl(project.demo_url);
     const safeApiDocsUrl = sanitizeHttpUrl(project.api_docs_url);
     const safeArchImgUrl = sanitizeHttpUrl(project.architecture_img_url);
-    const showNdaNotice = !safeRepoUrl && (project.is_private_repo || Boolean(project.experience_id));
+    const showNdaNotice = !safeRepoUrl && (project.is_private_repo || (Boolean(project.experience_id) && !project.education_id));
 
     const parsedDetails = parseDescriptionLines(project.details);
     const parsedArchitecture = parseDescriptionLines(project.architecture);
@@ -122,15 +122,15 @@ export default function ProjectDetailModal({
                                             <Calendar size={13} />
                                             <span>{project.period}</span>
                                         </div>
-                                        {project.experience_id ? (
-                                            <div className={`flex items-center gap-1.5 ${isDarkMode ? 'text-violet-400' : 'text-violet-700'}`}>
-                                                <Briefcase size={13} />
-                                                <span>{t.professionalProject}</span>
-                                            </div>
-                                        ) : project.education_id ? (
+                                        {project.education_id ? (
                                             <div className={`flex items-center gap-1.5 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
                                                 <GraduationCap size={13} />
                                                 <span>{t.academicProject}</span>
+                                            </div>
+                                        ) : project.experience_id ? (
+                                            <div className={`flex items-center gap-1.5 ${isDarkMode ? 'text-violet-400' : 'text-violet-700'}`}>
+                                                <Briefcase size={13} />
+                                                <span>{t.professionalProject}</span>
                                             </div>
                                         ) : (
                                             <div className={`flex items-center gap-1.5 ${textMuted}`}>
